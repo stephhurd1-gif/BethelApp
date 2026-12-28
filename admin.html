@@ -909,6 +909,7 @@ body[data-theme="dark"] .analytics-table td{
       <button class="admin-menu-button" type="button" onclick="toggleAdminMenu('admin', event)">Admin <span class="menu-caret">▾</span></button>
       <div class="admin-dropdown">
         <button class="tab admin-dropdown-item" data-tab="users" data-permission="manageUsers" onclick="switchTab('users')">Admin Users</button>
+        <button class="tab admin-dropdown-item" data-tab="approvals" data-permission="manageUsers" onclick="switchTab('approvals')">Member Approvals</button>
       </div>
     </div>
   </div>
@@ -2422,6 +2423,17 @@ body[data-theme="dark"] .analytics-table td{
     </div>
   </div>
 
+  <!-- Member Approvals: restricted by EXISTING manageUsers permission -->
+  <div class="tab-panel" id="tab-approvals">
+    <div class="card">
+      <h2>Member Approvals</h2>
+      <p class="empty-note">Review registrations for Bethel's separate private members portal. Accounts remain blocked until approved and email-verified.</p>
+      <div class="btn-row"><button class="btn btn-gold" onclick="loadMemberApprovals()">Refresh Requests</button></div>
+      <div id="approvals-msg" class="status-msg" role="status"></div>
+      <div id="approvals-list" class="scheduled-list"><p class="empty-note">Select Member Approvals to load requests.</p></div>
+    </div>
+  </div>
+
 </div>
 
 <script type="module">
@@ -2763,7 +2775,64 @@ body[data-theme="dark"] .analytics-table td{
     if (name === 'crm-audit') loadCrmPage('audit');
     if (name === 'members') loadMemberAnalytics();
     if (name === 'users') loadAdminUsers();
+    if (name === 'approvals') loadMemberApprovals();
   }
+
+  // Member requests: separate from staff Admin Users.
+  const MEMBER_REQUESTS_URL = 'https://us-central1-bethelapp-f2d4e.cloudfunctions.net/manageMemberRequests';
+  let memberRequestsBusy=false;
+
+  function approvalsMessage(text,type='info') {
+    const el=document.getElementById('approvals-msg');
+    if(!el)return;
+    el.textContent=text;
+    el.className='status-msg '+type;
+  }
+  async function loadMemberApprovals() {
+    if(!hasPermission('manageUsers'))return;
+    const el=document.getElementById('approvals-list');
+    if(!el || memberRequestsBusy)return;
+    memberRequestsBusy=true;
+    el.innerHTML='<p class="empty-note">Loading membership requests…</p>';
+    try {
+      const result=await secureAdminRequest(MEMBER_REQUESTS_URL,{action:'list'});
+      const entries=result.members||[];
+      const order={pending:0,approved:1,denied:2,revoked:3};
+      entries.sort((a,b)=>(order[a.status]??9)-(order[b.status]??9));
+      const pending=entries.filter(x=>x.status==='pending').length;
+      approvalsMessage(pending+' pending request'+(pending===1?'':'s')+'.','info');
+      el.innerHTML=entries.length ? entries.map(m=>{
+        const buttons=m.status==='pending'
+          ? '<button class="btn btn-gold" data-decision="approve">Approve</button> <button class="btn btn-outline" data-decision="deny">Deny</button>'
+          : m.status==='approved'
+            ? '<button class="btn btn-outline" data-decision="revoke">Revoke Access</button>'
+            : '<button class="btn btn-outline" data-decision="approve">Approve</button>';
+        return '<article class="scheduled-item" data-member-uid="'+escHtml(m.uid)+'">'
+          +'<div class="item-info"><div class="item-title">'+escHtml(m.displayName||'Unnamed member')+'</div>'
+          +'<div class="item-body">'+escHtml(m.email||'')+' • '+escHtml(m.status||'unknown')+'</div></div>'
+          +'<div class="btn-row">'+buttons+'</div></article>';
+      }).join('') : '<p class="empty-note">No requests yet.</p>';
+    }catch(e){approvalsMessage(e.message||'Could not load requests.','error');el.innerHTML='';}
+    finally{memberRequestsBusy=false;}
+  }
+  window.loadMemberApprovals=loadMemberApprovals;
+  document.getElementById('approvals-list')?.addEventListener('click',async e=>{
+    const btn=e.target.closest('button[data-decision]');
+    const card=btn?.closest('[data-member-uid]');
+    if(!btn||!card||!hasPermission('manageUsers')||memberRequestsBusy)return;
+    const action=btn.dataset.decision;
+    const uid=card.dataset.memberUid;
+    const name=card.querySelector('.item-title')?.textContent||'this member';
+    if(!confirm(action.charAt(0).toUpperCase()+action.slice(1)+' access for '+name+'?'))return;
+    memberRequestsBusy=true;
+    btn.disabled=true;
+    try {
+      await secureAdminRequest(MEMBER_REQUESTS_URL,{action,uid});
+      approvalsMessage('Member '+action+' completed.','success');
+    }catch(err){approvalsMessage(err.message||'Could not update member.','error');}
+    finally{memberRequestsBusy=false;btn.disabled=false;await loadMemberApprovals();}
+  });
+
   window.switchTab = switchTab;
 
   // ── Stats ─────────────────────────────────────────────────────────

@@ -941,6 +941,10 @@
           <div class="member-msg" id="member-profile-msg"></div>
         </form>
 
+        <!-- BETHEL_SHARED_LOGIN_MEMBERS_PATCH: uses existing My Bethel Firebase login -->
+        <div class="button-row" style="margin-top:14px;">
+          <a class="member-secondary" href="/members.html" style="text-decoration:none;text-align:center;">Members Calendar &amp; Access Status</a>
+        </div>
         <div class="button-row" style="margin-top:16px;">
           <button class="member-secondary" type="button" id="member-resend-verification" onclick="memberResendVerification()">Resend verification email</button>
           <button class="member-secondary" type="button" onclick="memberSignOut()">Sign Out</button>
@@ -1170,6 +1174,7 @@
             <p class="section-sub">Browse upcoming events, details, locations, and calendar links in the interactive Events view.</p>
             <div class="button-row" style="justify-content:center;margin-top:18px;">
               <a class="pill-btn" href="/events.html">Open Events</a>
+              <a class="pill-btn alt" href="/members.html">Members Calendar (login required)</a>
             </div>
           </div>
         </div>
@@ -2239,9 +2244,20 @@
         });
 
         await sendEmailVerification(credential.user).catch(() => {});
+        // BETHEL_SHARED_LOGIN_MEMBERS_PATCH: same login, independent approval.
+        // A new My Bethel account does not automatically have private calendar access.
+        let membersRequestQueued=false;
+        try {
+          await memberApi('https://us-central1-bethelapp-f2d4e.cloudfunctions.net/memberRegister', { displayName });
+          membersRequestQueued=true;
+        } catch (requestError) {
+          console.warn('Member approval request was not queued:', requestError?.message || requestError);
+        }
         memberSetMsg('member-create-msg', '');
         await loadMemberProfile();
-        memberSetMsg('member-profile-msg', 'Account created. We sent you an email verification link.', 'success');
+        memberSetMsg('member-profile-msg', membersRequestQueued
+          ? 'My Bethel account created. Check your email to verify your address. Members Calendar access is pending church approval.'
+          : 'My Bethel account created. Check your email to verify your address. You can request Members Calendar access using the Members Calendar link.', 'success');
       } catch (e) {
         let message = 'Could not create your account.';
         if (e?.code === 'auth/email-already-in-use') message = 'An account already exists with that email. Try signing in instead.';

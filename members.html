@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Members Calendar | Bethel AME Lancaster</title>
+<style>
+:root{--bg:#080d13;--panel:#101820;--panel2:#17222c;--gold:#f7bf5b;--purple:#86239c;--text:#f5f8fa;--muted:#abb9c4;--border:#35404b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 10% 0%,#23112b 0,transparent 32rem),var(--bg);color:var(--text);font:16px/1.5 system-ui,Arial,sans-serif}button,input{font:inherit}a{color:var(--gold)}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+.wrap{width:min(1150px,calc(100% - 32px));margin:auto;padding:23px 0 55px}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.brand{font-weight:800;letter-spacing:.02em}.tag{font-size:.73rem;padding:5px 9px;border-radius:20px;background:#27182d;color:#e2b5f0;border:1px solid #6b3e76}
+.hero{padding:32px 28px;margin:18px 0;background:linear-gradient(120deg,#23112e,#111e28);border:1px solid var(--border);border-radius:22px}.hero h1{margin:5px 0 9px;font-size:clamp(1.7rem,4vw,2.8rem);line-height:1.1}.hero p{color:var(--muted);margin:0}.kicker{font-size:.72rem;letter-spacing:.15em;text-transform:uppercase;color:var(--gold);font-weight:850}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:17px;padding:20px;margin:16px 0}.auth{max-width:540px;margin:35px auto}.auth h2{margin:0 0 9px}.formrow{display:grid;gap:5px;margin:12px 0}.formrow label{font-size:.84rem;font-weight:700}.formrow input,.search,textarea{background:#070d12;color:white;border:1px solid #46515d;border-radius:10px;padding:11px 12px;width:100%}.formrow input:focus,.search:focus{outline:2px solid #f7bf5b}.btn{border:1px solid #53606a;color:var(--text);background:#27323d;padding:10px 15px;border-radius:10px;font-weight:750}.btn:hover{filter:brightness(1.12)}.btn.gold{background:var(--gold);color:#16110d;border-color:var(--gold)}.btn.outline{background:transparent}.btnrow{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}.small{font-size:.84rem;color:var(--muted)}.feedback{min-height:20px;color:#b7d7f2;margin-top:10px}.feedback.error{color:#ffc7c7}.hidden{display:none!important}
+.toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:16px 0}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{background:#151c25;border:1px solid #3a4854;color:#ddd;border-radius:12px;padding:9px 12px}.tabs button.active{background:var(--gold);color:#15110d;border-color:var(--gold);font-weight:800}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.event{border:1px solid var(--border);border-radius:15px;background:linear-gradient(120deg,#18212a,#0f161e);display:flex;min-height:170px;overflow:hidden}.when{padding:15px;background:#10141b;min-width:88px;text-align:center;border-right:1px solid var(--border)}.when .mon{font-size:.73rem;text-transform:uppercase;color:var(--gold);font-weight:800}.when .day{font-size:2rem;font-weight:900}.info{flex:1;padding:14px;min-width:0}.info h3{margin:4px 0 8px;font-size:1.15rem}.meta{color:var(--muted);font-size:.83rem}.thumb{width:125px;object-fit:cover;border-left:1px solid var(--border)}.fchip{font-size:.7rem;color:var(--gold);font-weight:800}.monthhead{display:flex;align-items:center;justify-content:space-between;gap:10px}.monthgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-top:9px}.dow{text-align:center;padding:5px;font-size:.75rem;color:var(--muted)}.cell{min-height:93px;background:#141d25;border:1px solid #263440;border-radius:7px;padding:6px}.cell.faded{opacity:.45}.cell .num{font-size:.77rem;color:var(--gold);font-weight:800}.dayevent{display:block;text-align:left;font-size:.73rem;color:#fff;background:#402747;border:none;width:100%;border-radius:5px;padding:3px 5px;margin:3px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.dayevent:hover{background:#65316b}.foot{color:#9eb0bd;font-size:.75rem;margin-top:30px}dialog{background:#0e1720;color:white;border:1px solid #65707a;border-radius:16px;width:min(640px,calc(100% - 26px));padding:25px}dialog::backdrop{background:#000b}.modalimg{display:block;width:min(100%,500px);max-height:440px;object-fit:contain;margin:13px auto}.desc{white-space:pre-wrap;overflow-wrap:anywhere}.desc a{word-break:break-all}.ics{background:#162128;border-radius:15px;border:1px solid #49505c;padding:17px;margin-top:20px}.ics input{width:100%;background:#10181e;color:#ddd;border:1px solid #65707a;border-radius:7px;padding:8px;margin-top:10px}.load{padding:50px;text-align:center;color:var(--muted)}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.hero{padding:23px 18px}.monthgrid .cell{min-height:64px}.dayevent{font-size:0;padding:4px;height:12px}.dayevent::before{content:'•';font-size:13px}.when{min-width:73px}.thumb{width:88px}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top"><div class="brand">BETHEL <span style="color:var(--gold)">AME</span> LANCASTER <span class="tag">Members Portal</span></div><div class="btnrow"><a class="btn outline" href="/">Back to My Bethel App</a><button class="btn outline hidden" id="logout">Sign out</button></div></header>
+  <section class="hero"><div class="kicker">Private Church Resources</div><h1>Members Calendar</h1><p>Ministry meetings, fellowship, leadership events, and church activities—available to approved Bethel members.</p></section>
+  <section id="loading" class="load">Loading members portal…</section>
+  <section id="auth-panel" class="panel auth hidden">
+    <h2 id="auth-heading">Member sign in</h2><p class="small" id="auth-intro">Sign in with your existing My Bethel App email and password. No second account or Google login is needed.</p>
+    <form id="auth-form"><div class="formrow hidden" id="name-row"><label for="full-name">Full name</label><input id="full-name" autocomplete="name" maxlength="100"></div><div class="formrow"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div><div class="formrow"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="8" required></div><button class="btn gold" id="auth-submit" type="submit">Sign in</button></form>
+    <div class="btnrow"><button class="btn outline" id="auth-switch">New to My Bethel? Create an account</button><button class="btn outline" id="auth-reset">Forgot password?</button></div><div class="feedback" id="auth-message" role="status" aria-live="polite"></div>
+  </section>
+  <section id="pending-panel" class="panel auth hidden"><h2 id="pending-heading">Pending approval</h2><p id="pending-copy">An administrator must approve your account before private events become available.</p>
+    <div id="request-access-area" class="hidden" style="margin:16px 0"><div class="formrow"><label for="request-access-name">Your full name</label><input id="request-access-name" autocomplete="name" maxlength="100"></div><button class="btn gold" id="request-access-btn">Request member access</button></div>
+    <div class="btnrow"><button class="btn gold" id="check-status">Check status</button><button class="btn outline hidden" id="resend-verification">Resend verification email</button></div><div id="pending-message" class="feedback" role="status"></div></section>
+  <section id="calendar-panel" class="hidden">
+    <div class="toolbar"><div class="tabs"><button data-mode="upcoming" class="active">Upcoming</button><button data-mode="month">Monthly calendar</button><button data-mode="all">All events</button></div><div style="width:min(100%,290px)"><label class="small" for="search">Search events</label><input id="search" class="search" placeholder="Search by title or ministry"></div></div>
+    <section id="list-view"><div class="grid" id="events-grid"></div><p class="small" id="event-count"></p></section>
+    <section id="month-view" class="panel hidden"><div class="monthhead"><button class="btn" id="prev-month" aria-label="Previous month">‹</button><h2 id="month-heading"></h2><button class="btn" id="next-month" aria-label="Next month">›</button></div><div id="month-days" class="monthgrid"></div></section>
+    <section class="ics"><h2 style="margin:0">Subscribe on your phone</h2><p class="small">Optional and separate from website access. For privacy, only events explicitly marked for subscription appear, using generic event titles and no names or Zoom details. Changes sync when your phone refreshes.</p><div class="btnrow"><button class="btn" id="subscription-create">Create / replace my link</button><button class="btn outline" id="subscription-revoke">Revoke my link</button></div><div id="subscription-detail" class="hidden"><label class="small" for="subscription-url">Private subscription address — do not share</label><input id="subscription-url" readonly aria-label="Calendar subscription URL"><div class="btnrow"><button class="btn outline" id="subscription-copy">Copy link</button><a class="btn gold" id="subscription-apple" href="#">Open in Apple Calendar</a></div></div><div class="feedback" id="subscription-msg" role="status"></div></section>
+  </section>
+  <p class="foot">Access managed by Bethel AME Lancaster. The private calendar is separate from the public website and e-board.</p>
+</main>
+<dialog id="event-dialog"><button id="close-dialog" class="btn outline" style="float:right">Close</button><div id="event-detail"></div></dialog>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,updateProfile,reload} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+const cfg={apiKey:'AIzaSyCb41gB_xrNzLwMKWw0DMD7w63rLg3QWmY',authDomain:'bethelapp-f2d4e.firebaseapp.com',projectId:'bethelapp-f2d4e',appId:'1:512787123423:web:80ed5589e9f20d3005ad6a'};
+const app=initializeApp(cfg),auth=getAuth(app);
+const base='https://us-central1-bethelapp-f2d4e.cloudfunctions.net/';
+const $=id=>document.getElementById(id);
+let signingUp=false,events=[],images=new Map(),mode='upcoming',displayMonth=new Date(),session=0;
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function show(id) {for(const k of ['loading','auth-panel','pending-panel','calendar-panel'])$(k).classList.toggle('hidden',k!==id);$('logout').classList.toggle('hidden',!auth.currentUser);}
+function message(id,s,error=false){$(id).textContent=s;$(id).classList.toggle('error',error);}
+async function api(endpoint,payload={}){const user=auth.currentUser;if(!user)throw Error('Please sign in.');const token=await user.getIdToken();const r=await fetch(base+endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(payload),cache:'no-store'});const contentType=r.headers.get('content-type')||'';const data=contentType.includes('application/json')?await r.json():null;if(!r.ok||data?.success===false)throw Error(data?.error||'Request failed ('+r.status+').');return data;}
+function clearImages(){for(const url of images.values())URL.revokeObjectURL(url);images.clear();}
+async function refreshStatus(){
+  if(!auth.currentUser){clearImages();events=[];show('auth-panel');return;}
+  const localSession=++session;show('loading');
+  try{
+    await reload(auth.currentUser);
+    const data=await api('memberStatus'); if(localSession!==session)return;
+    if(!data.emailVerified){$('request-access-area').classList.add('hidden');show('pending-panel');$('pending-heading').textContent='Verify your email';$('pending-copy').textContent='Please verify the email address you registered with, then select Check status. Approval follows verification.';$('resend-verification').classList.remove('hidden');return;}
+    if(data.status!=='approved'){
+      show('pending-panel');$('resend-verification').classList.add('hidden');
+      $('request-access-area').classList.toggle('hidden',data.status!=='not_registered');
+      if(data.status==='not_registered') $('request-access-name').value=data.displayName||auth.currentUser.displayName||'';
+      const titles={pending:'Awaiting membership approval',denied:'Membership request denied',revoked:'Member access revoked',not_registered:'Member access request'};
+      $('pending-heading').textContent=titles[data.status]||'Awaiting approval';
+      $('pending-copy').textContent=data.status==='not_registered'?'You already have a My Bethel account. Enter your name and request access to the private calendar—there is no need to create another account.':data.status==='pending'?'Your email is verified. Bethel staff will review your request.':'Please contact the church office if you believe this is a mistake.';
+      return;
+    }
+    $('request-access-area').classList.add('hidden');
+    await loadCalendar(localSession);
+  } catch(err){show('pending-panel');$('pending-heading').textContent='Unable to load your account';$('pending-copy').textContent=err.message;}
+}
+function asLocalDate(s, allDay){return new Date(allDay && /^\d{4}-\d{2}-\d{2}$/.test(String(s))?s+'T12:00:00':s);}
+async function loadCalendar(localSession){
+  show('loading');const data=await api('memberCalendar');if(localSession!==session)return;
+  clearImages(); events=(data.events||[]).map(x=>({...x,startDate:asLocalDate(x.start,x.allDay),endDate:asLocalDate(x.end,x.allDay)}));show('calendar-panel');render();
+  // Fetch only the next few relevant flyers; all image data stays behind the authenticated API.
+  const withFlyers=events.filter(x=>x.attachments?.length && x.endDate>=new Date()).slice(0,24);
+  let i=0;
+  async function worker(){while(i<withFlyers.length){const ev=withFlyers[i++];try{const user=auth.currentUser;if(!user||localSession!==session)return;const token=await user.getIdToken();const res=await fetch(base+'memberFlyer',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({eventId:ev.id,fileId:ev.attachments[0].fileId}),cache:'no-store'});if(!res.ok)continue;const blob=await res.blob();if(localSession!==session)return;images.set(ev.id,URL.createObjectURL(blob));render();}catch(e){console.warn('Flyer unavailable for this event:',e.message);}}}
+  await Promise.all([worker(),worker(),worker()]);
+}
+function fmt(dt,opt){return new Intl.DateTimeFormat('en-US',opt).format(dt)}
+function dateLabel(e){return e.allDay?'All day':fmt(e.startDate,{hour:'numeric',minute:'2-digit'})}
+function matches(e){const query=$('search').value.trim().toLowerCase();if(query && ![e.title,e.description,e.location].join(' ').toLowerCase().includes(query))return false;return mode==='all'||mode==='month'||e.endDate>=new Date();}
+function card(e){const pic=images.get(e.id),date=e.startDate;return `<article class="event"><div class="when"><div class="mon">${esc(fmt(date,{month:'short'}))}</div><div class="day">${date.getDate()}</div><div class="small">${esc(fmt(date,{weekday:'short'}))}</div></div><div class="info"><div class="fchip">${e.featured?'★ FEATURED · ':''}${e.recurring?'RECURRING EVENT':'MEMBER EVENT'}</div><h3>${esc(e.title)}</h3><p class="meta">${esc(dateLabel(e))} · ${esc(e.location||'Bethel AME Lancaster')}</p><button class="btn gold" data-event="${esc(e.id)}">Event details</button></div>${pic?`<img class="thumb" alt="Flyer for ${esc(e.title)}" src="${pic}">`:''}</article>`;}
+function render(){
+  const filtered=events.filter(matches).sort((a,b)=>a.startDate-b.startDate);
+  $('events-grid').innerHTML=filtered.length?filtered.slice(0,mode==='upcoming'?30:300).map(card).join(''):'<p>No events match this view.</p>';
+  $('event-count').textContent=`${filtered.length} event${filtered.length===1?'':'s'} found.`;
+  $('list-view').classList.toggle('hidden',mode==='month');$('month-view').classList.toggle('hidden',mode!=='month');
+  if(mode==='month')renderMonth();
+}
+function renderMonth(){const year=displayMonth.getFullYear(),month=displayMonth.getMonth();$('month-heading').textContent=fmt(displayMonth,{month:'long',year:'numeric'});const first=new Date(year,month,1).getDay();const count=new Date(year,month+1,0).getDate();let html=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=>`<div class="dow">${day}</div>`).join('');for(let n=0;n<42;n++){const day=n-first+1,date=new Date(year,month,day),same=day>0&&day<=count;const dayEvents=events.filter(e=>e.startDate.getFullYear()===date.getFullYear()&&e.startDate.getMonth()===date.getMonth()&&e.startDate.getDate()===date.getDate()&&matches(e));html+=`<div class="cell ${same?'':'faded'}"><div class="num">${date.getDate()}</div>${dayEvents.map(e=>`<button title="${esc(e.title)}" class="dayevent" data-event="${esc(e.id)}">${esc(e.title)}</button>`).join('')}</div>`;}$('month-days').innerHTML=html;}
+function linkify(raw){const pattern=/https?:\/\/[^\s<>"']+/g;let out='',last=0;for(const match of raw.matchAll(pattern)){out+=esc(raw.slice(last,match.index));const url=match[0];out+=`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`;last=match.index+url.length;}return out+esc(raw.slice(last));}
+function openEvent(id){const ev=events.find(x=>x.id===id);if(!ev)return;const pic=images.get(ev.id);$('event-detail').innerHTML=`<div class="kicker">Members only</div><h2>${esc(ev.title)}</h2><p>${esc(fmt(ev.startDate,{weekday:'long',month:'long',day:'numeric',year:'numeric'}))} · ${esc(dateLabel(ev))}</p>${ev.location?`<p>📍 ${esc(ev.location)}</p>`:''}${ev.description?`<div class="desc">${linkify(ev.description)}</div>`:''}${pic?`<img class="modalimg" src="${pic}" alt="${esc(ev.title)} flyer">`:''}<p class="small">Details are only visible to approved members.</p>`;$('event-dialog').showModal();}
+$('events-grid').addEventListener('click',e=>{const b=e.target.closest('[data-event]');if(b)openEvent(b.dataset.event);});$('month-days').addEventListener('click',e=>{const b=e.target.closest('[data-event]');if(b)openEvent(b.dataset.event);});$('close-dialog').onclick=()=>$('event-dialog').close();
+$('auth-switch').onclick=()=>{signingUp=!signingUp;$('name-row').classList.toggle('hidden',!signingUp);$('auth-heading').textContent=signingUp?'Request Bethel membership':'Member sign in';$('auth-intro').textContent=signingUp?'This creates your existing My Bethel App login. Private calendar access requires church approval.':'Use the same credentials you use in the My Bethel App.';$('auth-submit').textContent=signingUp?'Create account & request approval':'Sign in';$('auth-switch').textContent=signingUp?'Already have an account? Sign in':'Create an account';$('password').autocomplete=signingUp?'new-password':'current-password';message('auth-message','');};
+$('auth-form').addEventListener('submit',async e=>{e.preventDefault();$('auth-submit').disabled=true;try{const email=$('email').value.trim(),password=$('password').value;if(signingUp){const name=$('full-name').value.trim();if(name.length<2)throw Error('Enter your full name.');const result=await createUserWithEmailAndPassword(auth,email,password);await updateProfile(result.user,{displayName:name});
+  try{await api('saveAppUserProfile',{displayName:name,phone:'',notificationPreferences:{churchUpdates:true,eventReminders:true}});}catch(e){console.warn('My Bethel app profile sync:',e.message);}
+  await api('memberRegister',{displayName:name});await sendEmailVerification(result.user);message('auth-message','Verification sent. Check your email.');}else{await signInWithEmailAndPassword(auth,email,password);}await refreshStatus();}catch(err){message('auth-message',err.message,true);}finally{$('auth-submit').disabled=false;}});
+$('auth-reset').onclick=async()=>{const email=$('email').value.trim();if(!email){message('auth-message','Enter your email address first.',true);return;}try{await sendPasswordResetEmail(auth,email);message('auth-message','If the address is registered, password reset instructions will arrive.');}catch(err){message('auth-message',err.message,true);}};
+$('request-access-btn').onclick=async()=>{
+  const button=$('request-access-btn'), name=$('request-access-name').value.trim();
+  if(name.length<2){message('pending-message','Please enter your full name.',true);return;}
+  button.disabled=true;
+  try{await api('memberRegister',{displayName:name});message('pending-message','Membership request submitted.');await refreshStatus();}
+  catch(e){message('pending-message',e.message,true);}finally{button.disabled=false;}
+};
+$('logout').onclick=async()=>{session++;clearImages();events=[];await signOut(auth);};$('check-status').onclick=refreshStatus;$('resend-verification').onclick=async()=>{try{await sendEmailVerification(auth.currentUser);message('pending-message','Verification email sent.');}catch(e){message('pending-message',e.message,true);}};
+$('search').oninput=render;document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b));render();});$('prev-month').onclick=()=>{displayMonth.setMonth(displayMonth.getMonth()-1);renderMonth();};$('next-month').onclick=()=>{displayMonth.setMonth(displayMonth.getMonth()+1);renderMonth();};
+$('subscription-create').onclick=async()=>{if(!confirm('Create a new subscription link? Any previous link will stop working. The phone feed contains only specially marked, generic events.'))return;try{const data=await api('memberSubscription',{action:'create'});$('subscription-detail').classList.remove('hidden');$('subscription-url').value=data.subscriptionUrl;$('subscription-apple').href=data.subscriptionUrl.replace(/^https:\/\//,'webcal://');message('subscription-msg','New link created. Treat it like a private password; it can be revoked anytime.');}catch(e){message('subscription-msg',e.message,true);}};
+$('subscription-revoke').onclick=async()=>{if(!confirm('Revoke your current phone subscription link?'))return;try{await api('memberSubscription',{action:'revoke'});$('subscription-detail').classList.add('hidden');$('subscription-url').value='';message('subscription-msg','Link revoked.');}catch(e){message('subscription-msg',e.message,true);}};
+$('subscription-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('subscription-url').value);message('subscription-msg','Link copied.');}catch(_){$('subscription-url').select();message('subscription-msg','Select and copy the link above.');}};
+onAuthStateChanged(auth,()=>{refreshStatus();});
+setInterval(async()=>{if(auth.currentUser && !$('calendar-panel').classList.contains('hidden')){try{const d=await api('memberStatus');if(d.status!=='approved'||!d.emailVerified)await refreshStatus();}catch(_){/* Access to new data is still checked on each API call. */}}},120000);
+</script>
+</body></html>

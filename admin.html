@@ -2432,7 +2432,7 @@ body[data-theme="dark"] .analytics-table td{
       <div class="live-toolbar">
         <div>
           <h2>Meeting Approvals</h2>
-          <p class="empty-note">Review ministry meeting requests. Approval does not reserve a room or create a Teams meeting yet.</p>
+          <p class="empty-note">Review ministry meeting requests. After approval, scheduling may be started here. Room bookings are confirmed only after Exchange accepts them.</p>
         </div>
         <button type="button" class="btn btn-outline" onclick="loadPastorMeetingApprovals()">Refresh Requests</button>
       </div>
@@ -2858,6 +2858,7 @@ body[data-theme="dark"] .analytics-table td{
 
   // Pastor / Executive Admin meeting approvals (authorization is enforced by Firebase).
   const BETHEL_MEETING_ADMIN_URL='https://us-central1-bethelapp-f2d4e.cloudfunctions.net/bethelMeetingPastor';
+  const BETHEL_MEETING_SCHEDULE_URL='https://us-central1-bethelapp-f2d4e.cloudfunctions.net/bethelMeetingScheduleAdmin';
   let pastorMeetingBusy=false;
   function meetingAdminMessage(message,type='info'){
     const el=document.getElementById('meeting-approvals-msg');
@@ -2872,14 +2873,14 @@ body[data-theme="dark"] .analytics-table td{
     try{
       const response=await secureAdminRequest(BETHEL_MEETING_ADMIN_URL,{action:'list'});
       const requests=Array.isArray(response.requests)?response.requests:[];
-      const statusOrder={submitted:0,changes_requested:1,approved_pending_scheduling:2,declined:3};
+      const statusOrder={submitted:0,changes_requested:1,approved_pending_scheduling:2,scheduled:3,declined:4};
       requests.sort((a,b)=>(statusOrder[a.status]??9)-(statusOrder[b.status]??9) || String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
       const pending=requests.filter(r=>r.status==='submitted').length;
       meetingAdminMessage(pending+' awaiting pastor review.','info');
       list.innerHTML=requests.length?requests.map(r=>{
         const html=v=>escHtml(String(v??''));
         const dateLabel=[r.date,r.start && r.end? r.start+'–'+r.end+' ET':''].filter(Boolean).join(' · ');
-        const statusText={submitted:'Awaiting pastor review',approved_pending_scheduling:'Approved — awaiting scheduling',declined:'Declined',changes_requested:'Changes requested'}[r.status] || String(r.status||'Unknown');
+        const statusText={submitted:'Awaiting pastor review',approved_pending_scheduling:'Approved — awaiting scheduling',scheduled:'Scheduled — booking confirmed',declined:'Declined',changes_requested:'Changes requested'}[r.status] || String(r.status||'Unknown');
         const actions=r.status==='submitted'?`<div style="display:grid;gap:8px;margin-top:12px">
           <label for="meeting-decision-${html(r.id)}">Pastor's decision</label>
           <select id="meeting-decision-${html(r.id)}" data-meeting-decision>
@@ -2891,6 +2892,21 @@ body[data-theme="dark"] .analytics-table td{
           <textarea id="meeting-note-${html(r.id)}" data-meeting-note rows="2" maxlength="700" placeholder="Reason, suggested changes, or optional approval note"></textarea>
           <button type="button" class="btn btn-gold" data-meeting-save>Submit Decision</button>
         </div>`:'';
+        const sch=r.scheduling||{};
+        let schedulingActions='';
+        if(r.status==='approved_pending_scheduling'){
+          const stage=sch.state||'not_started';
+          const label={queued:'Scheduling queued',working:'Scheduling in progress',awaiting_confirmation:'Waiting for room acceptance',needs_attention:'Needs staff review',unavailable:'Requested time unavailable',queue_error:'Queue unavailable'}[stage]||'Ready to schedule';
+          const canSchedule=!sch.graphEventId&&!['queued','working','awaiting_confirmation','needs_attention'].includes(stage);
+          const canVerify=['awaiting_confirmation','needs_attention','queue_error'].includes(stage);
+          schedulingActions=`<div class="item-body" style="margin-top:12px"><b>Scheduling:</b> ${html(label)}</div>`+
+            (canSchedule?`<button type="button" class="btn btn-gold" data-meeting-schedule>Schedule Approved Meeting</button>`:'')+
+            (canVerify?`<button type="button" class="btn btn-outline" data-meeting-verify>Recheck Outlook Booking</button>`:'');
+        } else if(r.status==='scheduled'){
+          const url=String(sch.teamsJoinUrl||'');
+          schedulingActions=`<div class="item-body" style="margin-top:12px"><b>Scheduled:</b> room ${html(sch.roomResponse||'not required')}.</div>`+
+            (/^https:\/\/teams\.microsoft\.com\//i.test(url)?`<div class="item-body"><a href="${html(url)}" target="_blank" rel="noopener noreferrer">Join Teams meeting</a></div>`:'');
+        }
         return `<article class="scheduled-item" data-meeting-id="${html(r.id)}">
           <div class="item-info" style="min-width:0;flex:1">
             <div class="item-title">${html(r.title||'Untitled meeting')}</div>
@@ -2901,6 +2917,7 @@ body[data-theme="dark"] .analytics-table td{
             ${r.notes?`<div class="item-body"><b>Additional needs:</b> ${html(r.notes)}</div>`:''}
             ${r.decisionNote?`<div class="item-body"><b>Decision note:</b> ${html(r.decisionNote)}</div>`:''}
             ${actions}
+            ${schedulingActions}
           </div>
         </article>`;
       }).join(''):'<p class="empty-note">No ministry meeting requests have been submitted.</p>';
@@ -2924,6 +2941,22 @@ body[data-theme="dark"] .analytics-table td{
       const result=await secureAdminRequest(BETHEL_MEETING_ADMIN_URL,{action:'decide',id,decision,note});
       meetingAdminMessage('Decision recorded. '+(result.noticeQueued?'Outlook notification queued.':'Notification was not queued; check logs.'),'success');
     }catch(err){meetingAdminMessage(err.message||'Unable to record decision.','error');}
+    finally{pastorMeetingBusy=false;btn.disabled=false;}
+    await loadPastorMeetingApprovals();
+  });
+
+  document.getElementById('meeting-approvals-list')?.addEventListener('click',async e=>{
+    const btn=e.target.closest('button[data-meeting-schedule],button[data-meeting-verify]');
+    const card=btn?.closest('article[data-meeting-id]');
+    if(!btn||!card||!hasPermission('meetingApprovals')||pastorMeetingBusy)return;
+    const action=btn.hasAttribute('data-meeting-verify')?'verify':'schedule';
+    if(action==='schedule'&&!confirm('This creates a REAL Outlook meeting, invites the requested room, and may notify the requester. Continue?'))return;
+    if(action==='verify'&&!confirm('Recheck the existing Outlook event? This will not create a new event.'))return;
+    pastorMeetingBusy=true;btn.disabled=true;
+    try{
+      const result=await secureAdminRequest(BETHEL_MEETING_SCHEDULE_URL,{action,id:card.dataset.meetingId});
+      meetingAdminMessage(result.queued?'Scheduling queued. Refresh to see the final outcome.':'Current state: '+(result.state||'unknown'),'success');
+    }catch(err){meetingAdminMessage(err.message||'Scheduling request failed.','error');}
     finally{pastorMeetingBusy=false;btn.disabled=false;}
     await loadPastorMeetingApprovals();
   });
@@ -6997,82 +7030,4 @@ Bethel AME Lancaster`;
     const search = (document.getElementById('livestream-history-search')?.value || '')
       .trim().toLowerCase();
     const type = document.getElementById('livestream-history-type')?.value || 'all';
-    const showTests = !!document.getElementById('livestream-show-tests')?.checked;
-
-    const cards = [...root.querySelectorAll('.history-item')];
-    const seen = new Set();
-
-    cards.forEach(card => {
-      card.classList.remove('history-hidden', 'history-duplicate');
-      card.querySelectorAll('.duplicate-badge').forEach(x => x.remove());
-
-      const title = card.querySelector('.item-title')?.textContent?.trim() || '';
-      const date = card.querySelector('.item-time')?.textContent?.trim() || '';
-      const allText = card.textContent.toLowerCase();
-      const kind = classifyLivestreamTitle(title);
-
-      const duplicateKey =
-        title.toLowerCase().replace(/\s+/g, ' ').trim() + '|' + date;
-
-      if (seen.has(duplicateKey)) {
-        card.classList.add('history-duplicate');
-        const badge = document.createElement('span');
-        badge.className = 'duplicate-badge';
-        badge.textContent = 'Possible duplicate';
-        card.querySelector('.item-info')?.appendChild(badge);
-      } else {
-        seen.add(duplicateKey);
-      }
-
-      const passesTest = showTests || kind !== 'test';
-      const passesType = type === 'all' || kind === type;
-      const passesSearch = !search || allText.includes(search);
-
-      card.classList.toggle(
-        'history-hidden',
-        !(passesTest && passesType && passesSearch)
-      );
-    });
-  }
-
-  function wireLivestreamHistoryFilters() {
-    const search = document.getElementById('livestream-history-search');
-    const type = document.getElementById('livestream-history-type');
-    const tests = document.getElementById('livestream-show-tests');
-    const root = document.getElementById('livestream-history');
-
-    if (search && !search.dataset.wired) {
-      search.dataset.wired = '1';
-      search.addEventListener('input', applyLivestreamHistoryFilters);
-    }
-    if (type && !type.dataset.wired) {
-      type.dataset.wired = '1';
-      type.addEventListener('change', applyLivestreamHistoryFilters);
-    }
-    if (tests && !tests.dataset.wired) {
-      tests.dataset.wired = '1';
-      tests.addEventListener('change', applyLivestreamHistoryFilters);
-    }
-    if (root && !root.dataset.filterObserver) {
-      root.dataset.filterObserver = '1';
-      new MutationObserver(applyLivestreamHistoryFilters)
-        .observe(root, { childList:true });
-    }
-
-    applyLivestreamHistoryFilters();
-  }
-
-  document.addEventListener('DOMContentLoaded', ()=>{
-    wireLivestreamHistoryFilters();
-    document.getElementById('live-inperson-attendance')?.addEventListener('input', ()=>window.updateAttendanceReport?.());
-    document.getElementById('website-range')?.addEventListener('change', ()=>{
-    window.websiteRangeChanged?.();
-    if(document.getElementById('website-range')?.value !== 'custom') window.loadWebsiteAnalytics?.();
-  });
-  window.websiteRangeChanged?.();
-  });
-  setTimeout(wireLivestreamHistoryFilters, 500);
-})();
-</script>
-
-</body>
+    const

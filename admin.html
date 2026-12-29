@@ -910,6 +910,7 @@ body[data-theme="dark"] .analytics-table td{
       <div class="admin-dropdown">
         <button class="tab admin-dropdown-item" data-tab="users" data-permission="manageUsers" onclick="switchTab('users')">Admin Users</button>
         <button class="tab admin-dropdown-item" data-tab="approvals" data-permission="manageUsers" onclick="switchTab('approvals')">Member Approvals</button>
+        <button class="tab admin-dropdown-item" data-tab="meeting-approvals" data-permission="meetingApprovals" onclick="switchTab('meeting-approvals')">Meeting Approvals</button>
       </div>
     </div>
   </div>
@@ -2374,6 +2375,7 @@ body[data-theme="dark"] .analytics-table td{
           <label>Access group</label>
           <select id="new-user-role">
             <option value="admin">Admin</option>
+            <option value="pastor_exec">Pastor / Executive Admin</option>
             <option value="finance">Finance</option>
             <option value="pastoral_prayer">Pastoral / Prayer</option>
             <option value="communications">Communications</option>
@@ -2402,6 +2404,7 @@ body[data-theme="dark"] .analytics-table td{
       <div class="scheduled-list">
         <div class="scheduled-item"><div class="item-info"><div class="item-title">Super Admin</div><div class="item-body">Full access, including user management.</div></div></div>
         <div class="scheduled-item"><div class="item-info"><div class="item-title">Admin</div><div class="item-body">Notifications, announcements, visitors, prayer, giving, and analytics.</div></div></div>
+        <div class="scheduled-item"><div class="item-info"><div class="item-title">Pastor / Executive Admin</div><div class="item-body">Communications, CRM, reports, finances, prayer, and meeting approvals. No admin-user management.</div></div></div>
         <div class="scheduled-item"><div class="item-info"><div class="item-title">Finance</div><div class="item-body">Giving plus reporting and analytics.</div></div></div>
         <div class="scheduled-item"><div class="item-info"><div class="item-title">Pastoral / Prayer</div><div class="item-body">Prayer requests and visitor information.</div></div></div>
         <div class="scheduled-item"><div class="item-info"><div class="item-title">Communications</div><div class="item-body">Notifications, announcements, livestream analytics, and website analytics.</div></div></div>
@@ -2420,6 +2423,21 @@ body[data-theme="dark"] .analytics-table td{
       <div class="btn-row">
         <button class="btn btn-outline" onclick="loadQueue()">Refresh</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Pastor role and Super Admin only (server-side enforced). -->
+  <div class="tab-panel" id="tab-meeting-approvals">
+    <div class="card">
+      <div class="live-toolbar">
+        <div>
+          <h2>Meeting Approvals</h2>
+          <p class="empty-note">Review ministry meeting requests. Approval does not reserve a room or create a Teams meeting yet.</p>
+        </div>
+        <button type="button" class="btn btn-outline" onclick="loadPastorMeetingApprovals()">Refresh Requests</button>
+      </div>
+      <div id="meeting-approvals-msg" class="status-msg" role="status"></div>
+      <div id="meeting-approvals-list" class="scheduled-list"><p class="empty-note">Open Meeting Approvals to load requests.</p></div>
     </div>
   </div>
 
@@ -2583,6 +2601,9 @@ body[data-theme="dark"] .analytics-table td{
       if(panel) panel.classList.add('active');
       updateActiveAdminMenu(name);
     }
+    if(location.hash === '#meeting-approvals' && hasPermission('meetingApprovals')) {
+      switchTab('meeting-approvals');
+    }
   }
 
   async function showAdminPortal() {
@@ -2709,7 +2730,8 @@ body[data-theme="dark"] .analytics-table td{
     prayer:'forms',
     crm:'crm',
     giving:'finances',
-    users:'admin'
+    users:'admin',
+    'meeting-approvals':'admin'
   };
 
   function closeAdminMenus() {
@@ -2776,6 +2798,7 @@ body[data-theme="dark"] .analytics-table td{
     if (name === 'members') loadMemberAnalytics();
     if (name === 'users') loadAdminUsers();
     if (name === 'approvals') loadMemberApprovals();
+    if (name === 'meeting-approvals') loadPastorMeetingApprovals();
   }
 
   // Member requests: separate from staff Admin Users.
@@ -2831,6 +2854,78 @@ body[data-theme="dark"] .analytics-table td{
       approvalsMessage('Member '+action+' completed.','success');
     }catch(err){approvalsMessage(err.message||'Could not update member.','error');}
     finally{memberRequestsBusy=false;btn.disabled=false;await loadMemberApprovals();}
+  });
+
+  // Pastor / Executive Admin meeting approvals (authorization is enforced by Firebase).
+  const BETHEL_MEETING_ADMIN_URL='https://us-central1-bethelapp-f2d4e.cloudfunctions.net/bethelMeetingPastor';
+  let pastorMeetingBusy=false;
+  function meetingAdminMessage(message,type='info'){
+    const el=document.getElementById('meeting-approvals-msg');
+    if(el){el.textContent=message;el.className='status-msg '+type;}
+  }
+  async function loadPastorMeetingApprovals(){
+    if(!hasPermission('meetingApprovals')||pastorMeetingBusy)return;
+    const list=document.getElementById('meeting-approvals-list');
+    if(!list)return;
+    pastorMeetingBusy=true;
+    list.innerHTML='<p class="empty-note">Loading meeting requests…</p>';
+    try{
+      const response=await secureAdminRequest(BETHEL_MEETING_ADMIN_URL,{action:'list'});
+      const requests=Array.isArray(response.requests)?response.requests:[];
+      const statusOrder={submitted:0,changes_requested:1,approved_pending_scheduling:2,declined:3};
+      requests.sort((a,b)=>(statusOrder[a.status]??9)-(statusOrder[b.status]??9) || String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+      const pending=requests.filter(r=>r.status==='submitted').length;
+      meetingAdminMessage(pending+' awaiting pastor review.','info');
+      list.innerHTML=requests.length?requests.map(r=>{
+        const html=v=>escHtml(String(v??''));
+        const dateLabel=[r.date,r.start && r.end? r.start+'–'+r.end+' ET':''].filter(Boolean).join(' · ');
+        const statusText={submitted:'Awaiting pastor review',approved_pending_scheduling:'Approved — awaiting scheduling',declined:'Declined',changes_requested:'Changes requested'}[r.status] || String(r.status||'Unknown');
+        const actions=r.status==='submitted'?`<div style="display:grid;gap:8px;margin-top:12px">
+          <label for="meeting-decision-${html(r.id)}">Pastor's decision</label>
+          <select id="meeting-decision-${html(r.id)}" data-meeting-decision>
+            <option value="approve">Approve — awaiting scheduling</option>
+            <option value="decline">Decline</option>
+            <option value="changes">Request changes</option>
+          </select>
+          <label for="meeting-note-${html(r.id)}">Note (required when declining or requesting changes)</label>
+          <textarea id="meeting-note-${html(r.id)}" data-meeting-note rows="2" maxlength="700" placeholder="Reason, suggested changes, or optional approval note"></textarea>
+          <button type="button" class="btn btn-gold" data-meeting-save>Submit Decision</button>
+        </div>`:'';
+        return `<article class="scheduled-item" data-meeting-id="${html(r.id)}">
+          <div class="item-info" style="min-width:0;flex:1">
+            <div class="item-title">${html(r.title||'Untitled meeting')}</div>
+            <div class="item-time">${html(r.reference)} · ${html(statusText)}</div>
+            <div class="item-body"><b>Ministry:</b> ${html(r.ministry)} · <b>Requester:</b> ${html(r.requesterName)} (${html(r.requesterEmail)})</div>
+            <div class="item-body"><b>When:</b> ${html(dateLabel)} · <b>Format:</b> ${html(r.format)} · <b>Room:</b> ${html(r.room||'None')} · <b>Attendees:</b> ${html(r.attendance)}</div>
+            <div class="item-body"><b>Visibility:</b> ${html(r.visibility)} · <b>Purpose:</b> ${html(r.purpose)}</div>
+            ${r.notes?`<div class="item-body"><b>Additional needs:</b> ${html(r.notes)}</div>`:''}
+            ${r.decisionNote?`<div class="item-body"><b>Decision note:</b> ${html(r.decisionNote)}</div>`:''}
+            ${actions}
+          </div>
+        </article>`;
+      }).join(''):'<p class="empty-note">No ministry meeting requests have been submitted.</p>';
+    }catch(e){meetingAdminMessage(e.message||'Could not load meeting requests.','error');list.innerHTML='';}
+    finally{pastorMeetingBusy=false;}
+  }
+  window.loadPastorMeetingApprovals=loadPastorMeetingApprovals;
+  document.getElementById('meeting-approvals-list')?.addEventListener('click',async e=>{
+    const btn=e.target.closest('button[data-meeting-save]');
+    const card=btn?.closest('article[data-meeting-id]');
+    if(!btn||!card||!hasPermission('meetingApprovals')||pastorMeetingBusy)return;
+    const id=card.dataset.meetingId;
+    const decision=card.querySelector('select[data-meeting-decision]')?.value;
+    const note=card.querySelector('textarea[data-meeting-note]')?.value.trim()||'';
+    if(!['approve','decline','changes'].includes(decision))return;
+    if(decision!=='approve'&&note.length<3){meetingAdminMessage('Enter a reason when declining or requesting changes.','error');return;}
+    const choice={approve:'approve',decline:'decline',changes:'request changes'}[decision];
+    if(!confirm('Confirm you want to '+choice+' this meeting request?'))return;
+    pastorMeetingBusy=true;btn.disabled=true;
+    try{
+      const result=await secureAdminRequest(BETHEL_MEETING_ADMIN_URL,{action:'decide',id,decision,note});
+      meetingAdminMessage('Decision recorded. '+(result.noticeQueued?'Outlook notification queued.':'Notification was not queued; check logs.'),'success');
+    }catch(err){meetingAdminMessage(err.message||'Unable to record decision.','error');}
+    finally{pastorMeetingBusy=false;btn.disabled=false;}
+    await loadPastorMeetingApprovals();
   });
 
   window.switchTab = switchTab;
@@ -6300,6 +6395,7 @@ Bethel AME Lancaster`;
               ${[
                 ['super_admin','Super Admin'],
                 ['admin','Admin'],
+                ['pastor_exec','Pastor / Executive Admin'],
                 ['finance','Finance'],
                 ['pastoral_prayer','Pastoral / Prayer'],
                 ['communications','Communications'],

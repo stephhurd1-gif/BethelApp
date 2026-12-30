@@ -22,7 +22,16 @@
 <div class="field" id="room-field"><label for="room">Requested room *</label><select id="room" name="room" required><option value="">Select room</option><option>Conference Room</option><option>Kitchen</option><option>Library</option><option>Sanctuary</option><option>Senior Center</option><option>Sensory Room</option></select></div>
 </div>
 <div class="field"><label for="purpose">Meeting purpose *</label><textarea id="purpose" name="purpose" maxlength="1200" minlength="8" placeholder="What is the meeting for?" required></textarea></div>
-<div class="field"><label for="visibility">Who should eventually see meeting details? *</label><select id="visibility" name="visibility"><option value="organizers_only">Organizers and invited attendees only (default)</option><option value="all_members">All approved My Bethel members</option><option value="public_review">Request public church calendar listing (communications review required)</option></select></div>
+<div class="field"><label for="visibility">Calendar visibility *</label>
+<select id="visibility" name="visibility" required>
+<option value="reserved">Private - Reserved, time and room only</option>
+<option value="invited_listed">Invite only - show title and ministry, no join link</option>
+<option value="all_members">All approved members - include description and Teams link</option>
+<option value="public_review">Public calendar request - Communications review required</option>
+</select>
+<p class="hint">Approved members can see the time and location of private and invite-only meetings. Meeting purpose and setup notes stay off the calendar. Public requests require separate review.</p>
+<label id="desc-field" class="hidden">Description for all approved members (optional)
+<textarea name="calendarDescription" maxlength="500" placeholder="Include only details members may see."></textarea></label></div>
 <div class="field"><label for="notes">Setup or accessibility needs (optional)</label><textarea id="notes" name="notes" maxlength="700" placeholder="Projector, microphones, room setup, access needs..."></textarea></div>
 <div class="notice"><strong>Approval process:</strong> The pastor reviews your request first. You'll receive a status update. After approval, scheduling runs automatically. Watch for your confirmation email. Please don't advertise a meeting as confirmed until scheduling is complete.</div>
 <button type="submit" id="submit-btn">Submit meeting request</button><div class="status" id="submit-msg" role="status" aria-live="polite"></div>
@@ -60,8 +69,13 @@ $('my-requests').addEventListener('submit',async e=>{
   }catch(error){status.textContent=error.message;b.disabled=false;}
 });
 async function loadRequests(){msg('my-status','Loading requests…');const account=auth.currentUser;try{const d=await api('bethelMeetingMyRequests');if(auth.currentUser!==account)return;const rows=d.requests||[];msg('my-status',`${rows.length} request(s)`);$('my-requests').innerHTML=rows.length?rows.map(r=>`<article class="request"><strong>${esc(r.title)}</strong><span class="pill"> · ${esc(r.cancellation?.label||statusText(r.status))}</span><p>${esc(r.reference)} · ${esc(r.ministry)} · ${esc(r.date)} ${esc(r.start)}–${esc(r.end)}</p>${r.decisionNote?`<p><b>Pastor's note:</b> ${esc(r.decisionNote)}</p>`:''}<p class="hint">${r.status==='approved_pending_scheduling'?'Await scheduling confirmation; the room and Teams details are not yet booked.':''}</p>${cancelPanel(r)}</article>`).join(''):'<p class="muted">No meeting requests submitted yet.</p>';}catch(e){msg('my-status',e.message,true);}}
+function toggleDescription(){
+  $('desc-field').classList.toggle('hidden',$('visibility').value!=='all_members');
+}
+$('visibility').onchange=toggleDescription;
+toggleDescription();
 $('format').onchange=()=>{const virtual=$('format').value==='virtual';$('room-field').classList.toggle('hidden',virtual);$('room').required=!virtual;if(virtual)$('room').value='';};
-$('meeting-form').addEventListener('submit',async e=>{e.preventDefault();$('submit-btn').disabled=true;msg('submit-msg','Submitting…');try{const raw=Object.fromEntries(new FormData(e.currentTarget));raw.attendance=Number(raw.attendance);if(raw.format==='virtual')raw.room='';const result=await api('bethelMeetingSubmit',raw);msg('submit-msg',`Request ${result.reference} submitted. ${result.noticeQueued?'The pastor notification was queued.':'The notification could not be queued. Please contact the church office with the reference number.'}`);$('meeting-form').reset();$('format').onchange();await loadRequests();}catch(err){msg('submit-msg',err.message,true);}finally{$('submit-btn').disabled=false;}});
+$('meeting-form').addEventListener('submit',async e=>{e.preventDefault();$('submit-btn').disabled=true;msg('submit-msg','Submitting…');try{const raw=Object.fromEntries(new FormData(e.currentTarget));raw.attendance=Number(raw.attendance);if(raw.format==='virtual')raw.room='';const result=await api('bethelMeetingSubmit',raw);msg('submit-msg',`Request ${result.reference} submitted. ${result.noticeQueued?'The pastor notification was queued.':'The notification could not be queued. Please contact the church office with the reference number.'}`);$('meeting-form').reset();toggleDescription();$('format').onchange();await loadRequests();}catch(err){msg('submit-msg',err.message,true);}finally{$('submit-btn').disabled=false;}});
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();$('login-btn').disabled=true;try{await signInWithEmailAndPassword(auth,$('login-email').value.trim(),$('login-password').value);msg('login-msg','Signed in.');}catch(err){msg('login-msg',err.message,true);}finally{$('login-btn').disabled=false;}});
 $('logout').onclick=()=>signOut(auth);$('refresh').onclick=loadRequests;
 onAuthStateChanged(auth,user=>{$('my-requests').replaceChildren();$('loading').classList.add('hidden');$('login-panel').classList.toggle('hidden',!!user);$('member-panel').classList.toggle('hidden',!user);if(user){$('member-identity').textContent=`Signed in as ${user.email}`;loadRequests();}});

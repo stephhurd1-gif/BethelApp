@@ -2873,14 +2873,15 @@ body[data-theme="dark"] .analytics-table td{
     try{
       const response=await secureAdminRequest(BETHEL_MEETING_ADMIN_URL,{action:'list'});
       const requests=Array.isArray(response.requests)?response.requests:[];
-      const statusOrder={submitted:0,changes_requested:1,approved_pending_scheduling:2,scheduled:3,declined:4};
-      requests.sort((a,b)=>(statusOrder[a.status]??9)-(statusOrder[b.status]??9) || String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
-      const pending=requests.filter(r=>r.status==='submitted').length;
+      const priority=r=>['pending','review'].includes(r.cancellation?.state)?-1:(statusOrder[r.status]??9);
+      const statusOrder={cancelled:5,submitted:0,changes_requested:1,approved_pending_scheduling:2,scheduled:3,declined:4};
+      requests.sort((a,b)=>priority(a)-priority(b) || String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+      const pending=requests.filter(r=>r.status==='submitted'||r.cancellation?.state==='pending').length;
       meetingAdminMessage(pending+' awaiting pastor review.','info');
       list.innerHTML=requests.length?requests.map(r=>{
         const html=v=>escHtml(String(v??''));
         const dateLabel=[r.date,r.start && r.end? r.start+'–'+r.end+' ET':''].filter(Boolean).join(' · ');
-        const statusText={submitted:'Awaiting pastor review',approved_pending_scheduling:'Approved — awaiting scheduling',scheduled:'Scheduled — booking confirmed',declined:'Declined',changes_requested:'Changes requested'}[r.status] || String(r.status||'Unknown');
+        const statusText=r.cancellation?.label||{cancelled:'Cancelled',submitted:'Awaiting pastor review',approved_pending_scheduling:'Approved — awaiting scheduling',scheduled:'Scheduled — booking confirmed',declined:'Declined',changes_requested:'Changes requested'}[r.status] || String(r.status||'Unknown');
         const actions=r.status==='submitted'?`<div style="display:grid;gap:8px;margin-top:12px">
           <label for="meeting-decision-${html(r.id)}">Pastor's decision</label>
           <select id="meeting-decision-${html(r.id)}" data-meeting-decision>
@@ -2907,6 +2908,20 @@ body[data-theme="dark"] .analytics-table td{
           schedulingActions=`<div class="item-body" style="margin-top:12px"><b>Scheduled:</b> room ${html(sch.roomResponse||'not required')}.</div>`+
             (/^https:\/\/teams\.microsoft\.com\//i.test(url)?`<div class="item-body"><a href="${html(url)}" target="_blank" rel="noopener noreferrer">Join Teams meeting</a></div>`:'');
         }
+        const c=r.cancellation;
+        if(c){
+          const controls=response.canDecideCancellation&&c.state==='pending'?
+            `<label for="cn-${html(r.id)}">Pastor’s note (required to deny)</label>
+            <textarea id="cn-${html(r.id)}" rows="2" maxlength="700"></textarea>
+            <div><button type="button" class="btn btn-gold" data-cancel="approve">Approve cancellation</button>
+            <button type="button" class="btn btn-outline" data-cancel="deny">Deny cancellation</button></div>`:
+            response.canDecideCancellation&&c.state==='review'?
+            '<button class="btn btn-outline" type="button" data-cancel="retry">Retry approved cancellation</button>':'';
+          schedulingActions=`<div class="item-body" data-version="${html(c.id)}" style="display:grid;gap:8px;margin-top:12px">
+            <strong>Cancellation request</strong><div>${html(c.reason)}</div>
+            ${c.note?'<div>Pastor’s note · '+html(c.note)+'</div>':''}${controls}</div>`+
+            (['pending','denied'].includes(c.state)?schedulingActions:'');
+        }
         return `<article class="scheduled-item" data-meeting-id="${html(r.id)}">
           <div class="item-info" style="min-width:0;flex:1">
             <div class="item-title">${html(r.title||'Untitled meeting')}</div>
@@ -2925,6 +2940,21 @@ body[data-theme="dark"] .analytics-table td{
     finally{pastorMeetingBusy=false;}
   }
   window.loadPastorMeetingApprovals=loadPastorMeetingApprovals;
+  document.getElementById('meeting-approvals-list')?.addEventListener('click',async e=>{
+    const button=e.target.closest('button[data-cancel]');
+    if(!button||pastorMeetingBusy||!hasPermission('meetingApprovals'))return;
+    const section=button.closest('[data-version]');
+    const id=button.closest('[data-meeting-id]').dataset.meetingId;
+    const action=button.dataset.cancel,note=section.querySelector('textarea')?.value.trim()||'';
+    if(action==='deny'&&note.length<3)return meetingAdminMessage('Give a reason for denying cancellation.','error');
+    if(!confirm(action==='deny'?'Keep this meeting scheduled?':'Cancel this booking in Outlook and notify affected attendees?'))return;
+    pastorMeetingBusy=true;button.disabled=true;
+    try{
+      await secureAdminRequest(BETHEL_MEETING_ADMIN_URL.replace(/Pastor$/,'Cancel'),{action,id,note,version:section.dataset.version});
+    }catch(err){meetingAdminMessage(err.message,'error');return;}
+    finally{button.disabled=false;pastorMeetingBusy=false;}
+    await loadPastorMeetingApprovals();
+  });
   document.getElementById('meeting-approvals-list')?.addEventListener('click',async e=>{
     const btn=e.target.closest('button[data-meeting-save]');
     const card=btn?.closest('article[data-meeting-id]');
@@ -7030,4 +7060,82 @@ Bethel AME Lancaster`;
     const search = (document.getElementById('livestream-history-search')?.value || '')
       .trim().toLowerCase();
     const type = document.getElementById('livestream-history-type')?.value || 'all';
-    const
+    const showTests = !!document.getElementById('livestream-show-tests')?.checked;
+
+    const cards = [...root.querySelectorAll('.history-item')];
+    const seen = new Set();
+
+    cards.forEach(card => {
+      card.classList.remove('history-hidden', 'history-duplicate');
+      card.querySelectorAll('.duplicate-badge').forEach(x => x.remove());
+
+      const title = card.querySelector('.item-title')?.textContent?.trim() || '';
+      const date = card.querySelector('.item-time')?.textContent?.trim() || '';
+      const allText = card.textContent.toLowerCase();
+      const kind = classifyLivestreamTitle(title);
+
+      const duplicateKey =
+        title.toLowerCase().replace(/\s+/g, ' ').trim() + '|' + date;
+
+      if (seen.has(duplicateKey)) {
+        card.classList.add('history-duplicate');
+        const badge = document.createElement('span');
+        badge.className = 'duplicate-badge';
+        badge.textContent = 'Possible duplicate';
+        card.querySelector('.item-info')?.appendChild(badge);
+      } else {
+        seen.add(duplicateKey);
+      }
+
+      const passesTest = showTests || kind !== 'test';
+      const passesType = type === 'all' || kind === type;
+      const passesSearch = !search || allText.includes(search);
+
+      card.classList.toggle(
+        'history-hidden',
+        !(passesTest && passesType && passesSearch)
+      );
+    });
+  }
+
+  function wireLivestreamHistoryFilters() {
+    const search = document.getElementById('livestream-history-search');
+    const type = document.getElementById('livestream-history-type');
+    const tests = document.getElementById('livestream-show-tests');
+    const root = document.getElementById('livestream-history');
+
+    if (search && !search.dataset.wired) {
+      search.dataset.wired = '1';
+      search.addEventListener('input', applyLivestreamHistoryFilters);
+    }
+    if (type && !type.dataset.wired) {
+      type.dataset.wired = '1';
+      type.addEventListener('change', applyLivestreamHistoryFilters);
+    }
+    if (tests && !tests.dataset.wired) {
+      tests.dataset.wired = '1';
+      tests.addEventListener('change', applyLivestreamHistoryFilters);
+    }
+    if (root && !root.dataset.filterObserver) {
+      root.dataset.filterObserver = '1';
+      new MutationObserver(applyLivestreamHistoryFilters)
+        .observe(root, { childList:true });
+    }
+
+    applyLivestreamHistoryFilters();
+  }
+
+  document.addEventListener('DOMContentLoaded', ()=>{
+    wireLivestreamHistoryFilters();
+    document.getElementById('live-inperson-attendance')?.addEventListener('input', ()=>window.updateAttendanceReport?.());
+    document.getElementById('website-range')?.addEventListener('change', ()=>{
+    window.websiteRangeChanged?.();
+    if(document.getElementById('website-range')?.value !== 'custom') window.loadWebsiteAnalytics?.();
+  });
+  window.websiteRangeChanged?.();
+  });
+  setTimeout(wireLivestreamHistoryFilters, 500);
+})();
+</script>
+
+</body>

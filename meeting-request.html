@@ -29,9 +29,8 @@
 <option value="reserved">Private - Hidden from the members calendar</option>
 <option value="invited_listed">Invite only - show title and ministry, no join link</option>
 <option value="all_members">All approved members - include description and Teams link</option>
-<option value="public_review">Public calendar request - Communications review required</option>
 </select>
-<p class="hint">Private meetings are hidden. Invite-only meetings show the title, ministry, time and room without a join link. Meeting purpose and setup notes stay off the calendar. Public requests require separate review.</p>
+<p class="hint">Private meetings are hidden. Invite-only meetings show the title, ministry, time and room without a join link. Meeting purpose and setup notes stay off the calendar.</p>
 <label id="desc-field" class="hidden">Description for all approved members (optional)
 <textarea name="calendarDescription" maxlength="500" placeholder="Include only details members may see."></textarea></label></div>
 <div class="field"><label for="notes">Setup or accessibility needs (optional)</label><textarea id="notes" name="notes" maxlength="700" placeholder="Projector, microphones, room setup, access needs..."></textarea></div>
@@ -39,7 +38,7 @@
 <button type="submit" id="submit-btn">Submit meeting request</button><div class="status" id="submit-msg" role="status" aria-live="polite"></div>
 </form></section>
 <section class="panel"><div class="top"><h2>My meeting requests</h2><button class="secondary" type="button" id="refresh">Refresh status</button></div><div id="my-status" class="hint" role="status"></div><div id="my-requests"></div></section>
-</section><p class="foot">Protected by My Bethel sign-in and member approval. This page is not a public events calendar.</p>
+</section><p class="foot">Protected by My Bethel sign-in and member approval. For member and ministry business only.</p>
 </main>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';

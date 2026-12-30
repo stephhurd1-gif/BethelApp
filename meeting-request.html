@@ -19,17 +19,19 @@
 <div class="field"><label for="start">Start time *</label><input id="start" name="start" type="time" required></div>
 <div class="field"><label for="end">End time *</label><input id="end" name="end" type="time" required></div>
 <div class="field"><label for="format">Meeting format *</label><select id="format" name="format" required><option value="in_person">In person</option><option value="virtual">Virtual (Teams)</option><option value="hybrid">Hybrid (room + Teams)</option></select></div>
-<div class="field" id="room-field"><label for="room">Requested room *</label><select id="room" name="room" required><option value="">Select room</option><option>Conference Room</option><option>Kitchen</option><option>Library</option><option>Sanctuary</option><option>Senior Center</option><option>Sensory Room</option></select></div>
+<div class="field" id="room-field"><label for="room">Requested room *</label><select id="room" name="room" required><option value="">Select room</option><option>Conference Room</option><option>Kitchen</option><option>Library</option><option>Sanctuary</option><option>Senior Center</option><option>Sensory Room</option></select>
+ <span id="room-status" class="hint" role="status"></span>
+ <button id="refresh-rooms" type="button" class="secondary">Refresh rooms</button></div>
 </div>
 <div class="field"><label for="purpose">Meeting purpose *</label><textarea id="purpose" name="purpose" maxlength="1200" minlength="8" placeholder="What is the meeting for?" required></textarea></div>
 <div class="field"><label for="visibility">Calendar visibility *</label>
 <select id="visibility" name="visibility" required>
-<option value="reserved">Private - Reserved, time and room only</option>
+<option value="reserved">Private - Hidden from the members calendar</option>
 <option value="invited_listed">Invite only - show title and ministry, no join link</option>
 <option value="all_members">All approved members - include description and Teams link</option>
 <option value="public_review">Public calendar request - Communications review required</option>
 </select>
-<p class="hint">Approved members can see the time and location of private and invite-only meetings. Meeting purpose and setup notes stay off the calendar. Public requests require separate review.</p>
+<p class="hint">Private meetings are hidden. Invite-only meetings show the title, ministry, time and room without a join link. Meeting purpose and setup notes stay off the calendar. Public requests require separate review.</p>
 <label id="desc-field" class="hidden">Description for all approved members (optional)
 <textarea name="calendarDescription" maxlength="500" placeholder="Include only details members may see."></textarea></label></div>
 <div class="field"><label for="notes">Setup or accessibility needs (optional)</label><textarea id="notes" name="notes" maxlength="700" placeholder="Projector, microphones, room setup, access needs..."></textarea></div>
@@ -74,8 +76,52 @@ function toggleDescription(){
 }
 $('visibility').onchange=toggleDescription;
 toggleDescription();
-$('format').onchange=()=>{const virtual=$('format').value==='virtual';$('room-field').classList.toggle('hidden',virtual);$('room').required=!virtual;if(virtual)$('room').value='';};
-$('meeting-form').addEventListener('submit',async e=>{e.preventDefault();$('submit-btn').disabled=true;msg('submit-msg','Submitting…');try{const raw=Object.fromEntries(new FormData(e.currentTarget));raw.attendance=Number(raw.attendance);if(raw.format==='virtual')raw.room='';const result=await api('bethelMeetingSubmit',raw);msg('submit-msg',`Request ${result.reference} submitted. ${result.noticeQueued?'The pastor notification was queued.':'The notification could not be queued. Please contact the church office with the reference number.'}`);$('meeting-form').reset();toggleDescription();$('format').onchange();await loadRequests();}catch(err){msg('submit-msg',err.message,true);}finally{$('submit-btn').disabled=false;}});
+
+const picker=$('room'), options=Array.from(picker.options).slice(1);
+for(const opt of options)opt.value=opt.textContent.trim();
+let revision=0,timer;
+function checkRooms(){
+  clearTimeout(timer);
+  const version=++revision, virtual=$('format').value==='virtual';
+  const date=$('date').value,start=$('start').value,end=$('end').value;
+  const prior=picker.value, info=$('room-status');
+  picker.value='';
+  picker.disabled=true;
+  $('room-field').classList.toggle('hidden',virtual);
+  picker.required=!virtual;
+  options.forEach(o=>{o.disabled=true;o.textContent=o.value;});
+  if(virtual)return;
+  info.textContent='Choose a date and both times to check rooms.';
+  if(!date||!start||!end)return;
+  const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+  const span=mins(end)-mins(start);
+  if(span<30||span>480||mins(start)%5||mins(end)%5){
+    info.textContent='Choose 30 minutes to 8 hours, using five-minute intervals.';return;
+  }
+  info.textContent='Checking Outlook...';
+  timer=setTimeout(async()=>{
+    try{
+      const {rooms}=await api('bethelRoomAvailability',{date,start,end});
+      if(version!==revision)return;
+      let free=0;
+      for(const opt of options){
+        const state=rooms[opt.value];
+        opt.disabled=state!=='Available';
+        if(!opt.disabled)free++;
+        opt.textContent=opt.value+' - '+(state==='Unknown'?'Could not verify':state);
+      }
+      picker.disabled=false;
+      if(rooms[prior]==='Available')picker.value=prior;
+      info.textContent=free+' of 6 rooms available. Availability is checked again on submission and approval.';
+    }catch(e){if(version===revision)info.textContent=e.message+' Use Refresh rooms to retry.';}
+  },500);
+}
+for(const field of ['date','start','end'])$(field).oninput=checkRooms;
+$('refresh-rooms').onclick=checkRooms;
+$('format').onchange=checkRooms;
+checkRooms();
+
+$('meeting-form').addEventListener('submit',async e=>{e.preventDefault();$('submit-btn').disabled=true;msg('submit-msg','Submitting…');try{if($('format').value!=='virtual'&&(picker.disabled||!picker.value||picker.selectedOptions[0]?.disabled))throw Error('Select a verified available room first.');const raw=Object.fromEntries(new FormData(e.currentTarget));raw.attendance=Number(raw.attendance);if(raw.format==='virtual')raw.room='';const result=await api('bethelMeetingSubmit',raw);msg('submit-msg',`Request ${result.reference} submitted. ${result.noticeQueued?'The pastor notification was queued.':'The notification could not be queued. Please contact the church office with the reference number.'}`);$('meeting-form').reset();toggleDescription();$('format').onchange();await loadRequests();}catch(err){msg('submit-msg',err.message,true);}finally{$('submit-btn').disabled=false;}});
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();$('login-btn').disabled=true;try{await signInWithEmailAndPassword(auth,$('login-email').value.trim(),$('login-password').value);msg('login-msg','Signed in.');}catch(err){msg('login-msg',err.message,true);}finally{$('login-btn').disabled=false;}});
 $('logout').onclick=()=>signOut(auth);$('refresh').onclick=loadRequests;
 onAuthStateChanged(auth,user=>{$('my-requests').replaceChildren();$('loading').classList.add('hidden');$('login-panel').classList.toggle('hidden',!!user);$('member-panel').classList.toggle('hidden',!user);if(user){$('member-identity').textContent=`Signed in as ${user.email}`;loadRequests();}});

@@ -10,12 +10,26 @@
 <section id="login-panel" class="panel hidden" aria-labelledby="login-title"><h2 id="login-title">Sign in to My Bethel</h2><p class="hint">Use the same login as the Members Calendar. Membership approval and email verification are required.</p><form id="login-form"><div class="grid"><div class="field"><label for="login-email">Email</label><input required id="login-email" type="email" autocomplete="username"></div><div class="field"><label for="login-password">Password</label><input required id="login-password" type="password" autocomplete="current-password"></div></div><button type="submit" id="login-btn">Sign in</button></form><p class="status" id="login-msg" role="status"></p><p class="hint">Need an account? <a href="members.html">Register through the Members Calendar</a>.</p></section>
 <section id="member-panel" class="hidden">
 <div class="top"><p id="member-identity" class="muted"></p><button class="secondary" type="button" id="logout">Sign out</button></div>
-<section class="panel"><h2>Meeting details</h2><p class="hint">All times are Eastern Time (Lancaster, PA). Requests can be submitted up to 180 days ahead.</p>
+<section class="panel"><h2>Meeting details</h2><p class="hint">All times are Eastern Time (Lancaster, PA). One-time requests can be submitted up to 180 days ahead. Recurring dates can extend up to 12 months from today.</p>
 <form id="meeting-form"><div class="grid">
 <div class="field"><label for="ministry">Ministry or organization *</label><input id="ministry" name="ministry" maxlength="100" placeholder="e.g., Steward Board" required></div>
 <div class="field"><label for="title">Meeting title *</label><input id="title" name="title" maxlength="130" placeholder="e.g., Monthly Ministry Meeting" required></div>
 <div class="field"><label for="date">Requested date *</label><input id="date" name="date" type="date" required></div>
 <div class="field"><label for="attendance">Estimated attendance *</label><input id="attendance" name="attendance" type="number" min="1" max="500" value="10" required></div>
+<div class="field"><label for="repeat">How often?</label><select id="repeat" name="repeat">
+<option value="none">Once</option>
+<option value="weekly">Weekly</option>
+<option value="biweekly">Every other week</option>
+<option value="monthly">Monthly on the same date</option>
+<option value="nth">Monthly by weekday (e.g. second Tuesday)</option>
+<option value="last">Monthly on the last occurrence of this weekday</option>
+</select></div>
+<div class="field hidden" id="until-wrap"><label for="until">Repeat through *</label><input type="date" name="until" id="until" disabled></div>
+<div id="series-info" class="notice hidden" style="grid-column:1/-1">
+<strong>One request for the whole series</strong>
+<p>Choose an end date up to 12 months from today. After pastor approval, we’ll book the available dates and email you a summary. Hybrid and virtual meetings share one Teams link.</p>
+<div id="series-preview" role="status"></div>
+<details id="series-disclosure" hidden><summary>Review dates</summary><p id="series-dates"></p></details></div>
 <div class="field"><label for="start">Start time *</label><input id="start" name="start" type="time" required></div>
 <div class="field"><label for="end">End time *</label><input id="end" name="end" type="time" required></div>
 <div class="field"><label for="format">Meeting format *</label><select id="format" name="format" required><option value="in_person">In person</option><option value="virtual">Virtual (Teams)</option><option value="hybrid">Hybrid (room + Teams)</option></select></div>
@@ -37,6 +51,7 @@
 <div class="notice"><strong>Approval process:</strong> The pastor reviews your request first. You'll receive a status update. After approval, scheduling runs automatically. Watch for your confirmation email. Please don't advertise a meeting as confirmed until scheduling is complete.</div>
 <button type="submit" id="submit-btn">Submit meeting request</button><div class="status" id="submit-msg" role="status" aria-live="polite"></div>
 </form></section>
+<section class="panel"><h3 id="bethel-series-heading">Recurring meetings</h3><div id="bethel-series-list" aria-live="polite"></div><button type="button" class="secondary" id="series-reload">Refresh recurring meetings</button></section>
 <section class="panel"><div class="top"><h2>My meeting requests</h2><button class="secondary" type="button" id="refresh">Refresh status</button></div><div id="my-status" class="hint" role="status"></div><div id="my-requests"></div></section>
 </section><p class="foot">Protected by My Bethel sign-in and member approval. For member and ministry business only.</p>
 </main>
@@ -69,7 +84,170 @@ $('my-requests').addEventListener('submit',async e=>{
     await loadRequests();
   }catch(error){status.textContent=error.message;b.disabled=false;}
 });
-async function loadRequests(){msg('my-status','Loading requests…');const account=auth.currentUser;try{const d=await api('bethelMeetingMyRequests');if(auth.currentUser!==account)return;const rows=d.requests||[];msg('my-status',`${rows.length} request(s)`);$('my-requests').innerHTML=rows.length?rows.map(r=>`<article class="request"><strong>${esc(r.title)}</strong><span class="pill"> · ${esc(r.cancellation?.label||statusText(r.status))}</span><p>${esc(r.reference)} · ${esc(r.ministry)} · ${esc(r.date)} ${esc(r.start)}–${esc(r.end)}</p>${r.decisionNote?`<p><b>Pastor's note:</b> ${esc(r.decisionNote)}</p>`:''}<p class="hint">${r.status==='approved_pending_scheduling'?'Await scheduling confirmation; the room and Teams details are not yet booked.':''}</p>${cancelPanel(r)}</article>`).join(''):'<p class="muted">No meeting requests submitted yet.</p>';}catch(e){msg('my-status',e.message,true);}}
+// Shared with the browser. Use calendar days, not 24-hour offsets in local time.
+function seriesPlan(start, until, repeat, today) {
+  const iso=d=>d.toISOString().slice(0,10);
+  const parse=s=>{
+    const d=new Date(s+'T12:00:00Z');
+    if(typeof s!=='string'||!/^\d{4}-\d\d-\d\d$/.test(s)||!Number.isFinite(+d)||iso(d)!==s)
+      throw Error('Select a valid first and last date.');
+    return d;
+  };
+  const first=parse(start), limit=parse(today);
+  parse(until);
+  limit.setUTCFullYear(limit.getUTCFullYear()+1);
+  if(limit.getUTCDate()!==Number(today.slice(-2)))limit.setUTCDate(0);
+  if(start<today||until<start||until>iso(limit))throw Error('Choose dates from today through '+iso(limit)+' (12 months).');
+  const nth=d=>Math.ceil(d.getUTCDate()/7);
+  const last=d=>new Date(+d+7*86400000).getUTCMonth()!==d.getUTCMonth();
+  const weekday=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][first.getUTCDay()];
+  const week=['first','second','third','fourth'][nth(first)-1];
+  const pattern={interval:1};
+  if(['weekly','biweekly'].includes(repeat)){
+    Object.assign(pattern,{type:'weekly',interval:repeat==='weekly'?1:2,daysOfWeek:[weekday],firstDayOfWeek:'sunday'});
+  }else if(repeat==='monthly'){
+    Object.assign(pattern,{type:'absoluteMonthly',dayOfMonth:first.getUTCDate()});
+  }else if(['nth','last'].includes(repeat)){
+    if(repeat==='last'&&!last(first))throw Error('Start on the last '+weekday+' of the month.');
+    if(repeat==='nth'&&!week)throw Error('Choose Last weekday for a fifth occurrence.');
+    Object.assign(pattern,{type:'relativeMonthly',daysOfWeek:[weekday],index:repeat==='last'?'last':week});
+  }else throw Error('Choose how often the meeting repeats.');
+  const dates=[];
+  for(let d=new Date(first),i=0;iso(d)<=until;d.setUTCDate(d.getUTCDate()+1),i++){
+    const match=pattern.type==='weekly'?i%(7*pattern.interval)===0:
+      repeat==='monthly'?d.getUTCDate()===first.getUTCDate():
+      d.getUTCDay()===first.getUTCDay()&&(repeat==='last'?last(d):nth(first)===nth(d));
+    if(match)dates.push(iso(d));
+  }
+  if(dates.length<2)throw Error('Choose an end date that includes at least two meetings.');
+  return {pattern,dates};
+}
+function setupSeriesList(adminMode,requestSeries){
+  const list=document.getElementById('bethel-series-list');
+  const heading=document.getElementById('bethel-series-heading');
+  let serial=0;
+  const states={submitted:'Awaiting pastor review',processing:'Processing in Outlook',denied:'Denied',complete:'Results'};
+  const names={requested:'Requested',checking:'Checking availability',ready:'Preparing',omit:'Skipping conflict',
+    waiting:'Awaiting Outlook confirmation',scheduled:'Confirmed',unavailable:'Unavailable – skipped',expired:'Passed before booking',
+    denied:'Denied',cancelled:'Cancelled',review:'Needs staff review',cancelling:'Cancelling'};
+  function add(parent,tag,text,className=''){
+    const el=document.createElement(tag);el.textContent=text;el.className=className;parent.append(el);return el;
+  }
+  function card(d,canDecide){
+    const el=add(list,'article','',adminMode?'scheduled-item':'request');
+    el.style.cssText='display:block;overflow-wrap:anywhere;padding:16px;border:1px solid #435260;border-radius:12px;margin:12px 0';
+    const pending=d.cancel?.state==='requested';
+    const dates=Object.entries(d.slots).sort(([a],[b])=>a.localeCompare(b));
+    const grouped={};
+    for(const [date,s] of dates)(grouped[s]??=[]).push(date);
+    add(el,'strong',d.title+' · '+(pending?'Cancellation requested':states[d.state]));
+    add(el,'p',d.reference+' · '+d.ministry+' · '+d.start+'–'+d.end+' ET · '+(d.room||'Online')+' · '+d.format);
+    if(adminMode){
+      add(el,'p',d.requesterName+' ('+d.requesterEmail+') · '+d.attendance+' attending · '+d.visibility);
+      add(el,'p','Purpose: '+d.purpose);
+      if(d.notes)add(el,'p','Setup: '+d.notes);
+      if(d.calendarDescription)add(el,'p','Member description: '+d.calendarDescription);
+      if(d.mailIssue)add(el,'p','A notification needs follow-up. Check sent mail.');
+    }
+    if(d.note)add(el,'p','Pastor note: '+d.note);
+    if(d.cancel){
+      add(el,'p','Cancellation '+d.cancel.state+' · '+d.cancel.dates.join(', ')+' · '+d.cancel.reason);
+      if(d.cancel.note)add(el,'p','Pastor response: '+d.cancel.note);
+    }
+    const datesBox=add(el,'details','');
+    datesBox.open=d.state==='submitted'||!!grouped.review||!!grouped.unavailable;
+    add(datesBox,'summary',Object.entries(grouped).map(([s,x])=>names[s]+' ('+x.length+')').join(' · '));
+    for(const [s,x] of Object.entries(grouped))add(datesBox,'p',names[s]+': '+x.join(', '));
+    if(grouped.review)add(el,'p','Please contact Communications before making changes to dates marked for review.');
+    if(d.join&&/^https:\/\/teams\.microsoft\.com\//i.test(d.join)){
+      const a=add(el,'a','Join Teams · same link for all confirmed dates');
+      a.href=d.join;a.target='_blank';a.rel='noopener noreferrer';
+    }
+    const review=adminMode&&(d.state==='submitted'||(pending&&canDecide));
+    if(!review&&(adminMode||!d.cancellable.length))return;
+    const pane=add(el,'details','');pane.open=review;
+    add(pane,'summary',review?(pending?'Review cancellation':'Review series'):'Request cancellation');
+    const form=add(pane,'form','','field');
+    let select;
+    if(!review){
+      add(form,'p','Your booking stays active until the pastor approves. To change dates, submit a new request.');
+      const lab=add(form,'label','Which meetings? ');
+      select=add(lab,'select','');select.required=true;
+      select.add(new Option('Choose a date or all remaining',''));
+      for(const day of d.cancellable)select.add(new Option(day,day));
+      select.add(new Option('All remaining confirmed dates ('+d.cancellable.length+')','remaining'));
+    }
+    const note=add(add(form,'label',review?'Pastor note (required to deny)':'Reason for cancellation'),'textarea','');
+    note.style.cssText='width:100%;display:block;margin:8px 0';note.maxLength=700;note.required=!review;
+    const bar=add(form,'div','','buttons');
+    for(const a of review?['approve','deny']:['cancel']){
+      const title=a==='cancel'?'Send cancellation request':(a==='approve'?'Approve ':'Deny ')+(pending?'cancellation':'series');
+      const btn=add(bar,'button',title,'btn '+(a==='deny'?'btn-outline':'btn-primary'));
+      btn.type='submit';btn.value=a;btn.style.margin='6px 8px 6px 0';
+    }
+    const status=add(form,'div','');status.setAttribute('role','status');
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const action=e.submitter?.value;
+      if(!action)return;
+      if(action!=='approve'&&!note.value.trim()){status.textContent='Please enter a reason.';return;}
+      if(!confirm(e.submitter.textContent+' for '+d.reference+'?'))return;
+      const buttons=[...form.querySelectorAll('button')];
+      buttons.forEach(b=>b.disabled=true);status.textContent='Saving…';
+      try{
+        await requestSeries({action,id:d.id,version:d.version,target:select?.value,note:note.value.trim(),reason:note.value.trim()});
+        await load();
+      }catch(err){status.textContent=err.message;buttons.forEach(b=>b.disabled=false);}
+    };
+  }
+  async function load(){
+    const current=++serial,user=auth.currentUser;
+    list.textContent='Loading recurring meetings…';
+    try{
+      const result=await requestSeries({action:adminMode?'admin':'mine'});
+      if(current!==serial||user!==auth.currentUser)return;
+      list.replaceChildren();
+      const count=result.rows.filter(d=>d.state==='submitted'||d.cancel?.state==='requested').length;
+      heading.textContent=adminMode?'Recurring meetings · '+count+' awaiting review':'My recurring meetings';
+      if(!result.rows.length)list.textContent='No recurring requests.';
+      for(const d of result.rows)card(d,result.canDecide);
+    }catch(e){if(current===serial)list.textContent='Could not load recurring meetings. '+e.message;}
+  }
+  return load;
+}
+function previewSeries(){
+  const repeat=$('repeat').value, active=repeat!=='none', until=$('until');
+  $('until-wrap').classList.toggle('hidden',!active);
+  $('series-info').classList.toggle('hidden',!active);
+  $('refresh-rooms').hidden=active;
+  until.disabled=!active;until.required=active;
+  until.setCustomValidity('');
+  for(const field of ['start','end'])$(field).step=active?'300':'60';
+  $('series-disclosure').hidden=true;
+  if(!active)return;
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
+  const limit=new Date(today+'T12:00:00Z');
+  limit.setUTCFullYear(limit.getUTCFullYear()+1);
+  if(limit.getUTCDate()!==Number(today.slice(-2)))limit.setUTCDate(0);
+  until.min=$('date').value||today;until.max=limit.toISOString().slice(0,10);
+  try{
+    const {dates}=seriesPlan($('date').value,until.value,repeat,today);
+    $('series-preview').textContent=dates.length+' requested dates · '+dates[0]+' through '+dates.at(-1)+'.'+
+      (repeat==='monthly'?' Months without this date are skipped.':'');
+    $('series-dates').textContent=dates.map(day=>new Date(day+'T12:00:00Z').toLocaleDateString('en-US',
+      {weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})).join(' · ');
+    $('series-disclosure').hidden=false;
+  }catch(err){
+    until.setCustomValidity(err.message);
+    $('series-preview').textContent=err.message;
+  }
+}
+$('repeat').onchange=checkRooms;
+$('until').oninput=previewSeries;
+$('until').onchange=previewSeries;
+const loadBethelSeries=setupSeriesList(false,b=>api('bethelSeries',b));
+$('series-reload').onclick=loadBethelSeries;
+async function loadRequests(){void loadBethelSeries();msg('my-status','Loading requests…');const account=auth.currentUser;try{const d=await api('bethelMeetingMyRequests');if(auth.currentUser!==account)return;const rows=d.requests||[];msg('my-status',`${rows.length} request(s)`);$('my-requests').innerHTML=rows.length?rows.map(r=>`<article class="request"><strong>${esc(r.title)}</strong><span class="pill"> · ${esc(r.cancellation?.label||statusText(r.status))}</span><p>${esc(r.reference)} · ${esc(r.ministry)} · ${esc(r.date)} ${esc(r.start)}–${esc(r.end)}</p>${r.decisionNote?`<p><b>Pastor's note:</b> ${esc(r.decisionNote)}</p>`:''}<p class="hint">${r.status==='approved_pending_scheduling'?'Await scheduling confirmation; the room and Teams details are not yet booked.':''}</p>${cancelPanel(r)}</article>`).join(''):'<p class="muted">No meeting requests submitted yet.</p>';}catch(e){msg('my-status',e.message,true);}}
 function toggleDescription(){
   $('desc-field').classList.toggle('hidden',$('visibility').value!=='all_members');
 }
@@ -80,6 +258,7 @@ const picker=$('room'), options=Array.from(picker.options).slice(1);
 for(const opt of options)opt.value=opt.textContent.trim();
 let revision=0,timer;
 function checkRooms(){
+  previewSeries();
   clearTimeout(timer);
   const version=++revision, virtual=$('format').value==='virtual';
   const date=$('date').value,start=$('start').value,end=$('end').value;
@@ -90,6 +269,7 @@ function checkRooms(){
   picker.required=!virtual;
   options.forEach(o=>{o.disabled=true;o.textContent=o.value;});
   if(virtual)return;
+  if($('repeat').value!=='none'){picker.disabled=false;options.forEach(o=>o.disabled=false);picker.value=prior;info.textContent='Availability is checked for each date after approval.';return;}
   info.textContent='Choose a date and both times to check rooms.';
   if(!date||!start||!end)return;
   const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
@@ -120,8 +300,8 @@ $('refresh-rooms').onclick=checkRooms;
 $('format').onchange=checkRooms;
 checkRooms();
 
-$('meeting-form').addEventListener('submit',async e=>{e.preventDefault();$('submit-btn').disabled=true;msg('submit-msg','Submitting…');try{if($('format').value!=='virtual'&&(picker.disabled||!picker.value||picker.selectedOptions[0]?.disabled))throw Error('Select a verified available room first.');const raw=Object.fromEntries(new FormData(e.currentTarget));raw.attendance=Number(raw.attendance);if(raw.format==='virtual')raw.room='';const result=await api('bethelMeetingSubmit',raw);msg('submit-msg',`Request ${result.reference} submitted. ${result.noticeQueued?'The pastor notification was queued.':'The notification could not be queued. Please contact the church office with the reference number.'}`);$('meeting-form').reset();toggleDescription();$('format').onchange();await loadRequests();}catch(err){msg('submit-msg',err.message,true);}finally{$('submit-btn').disabled=false;}});
+$('meeting-form').addEventListener('submit',async e=>{e.preventDefault();$('submit-btn').disabled=true;msg('submit-msg','Submitting…');try{if($('repeat').value!=='none'){previewSeries();if(!$('until').checkValidity())throw Error($('until').validationMessage);}if($('format').value!=='virtual'&&(picker.disabled||!picker.value||picker.selectedOptions[0]?.disabled))throw Error('Select a verified available room first.');const raw=Object.fromEntries(new FormData(e.currentTarget));raw.attendance=Number(raw.attendance);if(raw.format==='virtual')raw.room='';const result=raw.repeat==='none'?await api('bethelMeetingSubmit',raw):await api('bethelSeries',{...raw,action:'submit'});msg('submit-msg',`Request ${result.reference} submitted. ${result.noticeQueued?'The pastor notification was queued.':'The notification could not be queued. Please contact the church office with the reference number.'}`);$('meeting-form').reset();toggleDescription();$('format').onchange();await loadRequests();}catch(err){msg('submit-msg',err.message,true);}finally{$('submit-btn').disabled=false;}});
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();$('login-btn').disabled=true;try{await signInWithEmailAndPassword(auth,$('login-email').value.trim(),$('login-password').value);msg('login-msg','Signed in.');}catch(err){msg('login-msg',err.message,true);}finally{$('login-btn').disabled=false;}});
 $('logout').onclick=()=>signOut(auth);$('refresh').onclick=loadRequests;
-onAuthStateChanged(auth,user=>{$('my-requests').replaceChildren();$('loading').classList.add('hidden');$('login-panel').classList.toggle('hidden',!!user);$('member-panel').classList.toggle('hidden',!user);if(user){$('member-identity').textContent=`Signed in as ${user.email}`;loadRequests();}});
+onAuthStateChanged(auth,user=>{$('bethel-series-list').replaceChildren();$('my-requests').replaceChildren();$('loading').classList.add('hidden');$('login-panel').classList.toggle('hidden',!!user);$('member-panel').classList.toggle('hidden',!user);if(user){$('member-identity').textContent=`Signed in as ${user.email}`;loadRequests();}});
 </script></body></html>

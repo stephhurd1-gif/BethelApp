@@ -24,7 +24,7 @@
 <div class="field"><label for="purpose">Meeting purpose *</label><textarea id="purpose" name="purpose" maxlength="1200" minlength="8" placeholder="What is the meeting for?" required></textarea></div>
 <div class="field"><label for="visibility">Who should eventually see meeting details? *</label><select id="visibility" name="visibility"><option value="organizers_only">Organizers and invited attendees only (default)</option><option value="all_members">All approved My Bethel members</option><option value="public_review">Request public church calendar listing (communications review required)</option></select></div>
 <div class="field"><label for="notes">Setup or accessibility needs (optional)</label><textarea id="notes" name="notes" maxlength="700" placeholder="Projector, microphones, room setup, access needs..."></textarea></div>
-<div class="notice"><strong>Approval process:</strong> The pastor reviews your request first. You'll receive a status update. Bethel's communications team will confirm booking and Teams details separately during this first rollout. Please don't advertise a meeting as confirmed until scheduling is complete.</div>
+<div class="notice"><strong>Approval process:</strong> The pastor reviews your request first. You'll receive a status update. After approval, scheduling runs automatically. Watch for your confirmation email. Please don't advertise a meeting as confirmed until scheduling is complete.</div>
 <button type="submit" id="submit-btn">Submit meeting request</button><div class="status" id="submit-msg" role="status" aria-live="polite"></div>
 </form></section>
 <section class="panel"><div class="top"><h2>My meeting requests</h2><button class="secondary" type="button" id="refresh">Refresh status</button></div><div id="my-status" class="hint" role="status"></div><div id="my-requests"></div></section>
@@ -38,11 +38,31 @@ const auth=getAuth(initializeApp(firebaseConfig));const base='https://us-central
 const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function msg(id,s,err=false){$(id).textContent=s;$(id).classList.toggle('error',err);}
 async function api(endpoint,payload={}){const user=auth.currentUser;if(!user)throw Error('Please sign in.');const token=await user.getIdToken();const res=await fetch(base+endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(payload),cache:'no-store'});const data=await res.json().catch(()=>({}));if(!res.ok||data.success===false)throw Error(data.error||`Request failed (HTTP ${res.status})`);return data;}
-function statusText(s){return ({submitted:'Awaiting pastor review',approved_pending_scheduling:'Pastor approved — scheduling not yet confirmed',declined:'Declined',changes_requested:'Changes requested',scheduled:'Scheduled'})[s]||s;}
-async function loadRequests(){msg('my-status','Loading requests…');try{const d=await api('bethelMeetingMyRequests');const rows=d.requests||[];msg('my-status',`${rows.length} request(s)`);$('my-requests').innerHTML=rows.length?rows.map(r=>`<article class="request"><strong>${esc(r.title)}</strong><span class="pill"> · ${esc(statusText(r.status))}</span><p>${esc(r.reference)} · ${esc(r.ministry)} · ${esc(r.date)} ${esc(r.start)}–${esc(r.end)}</p>${r.decisionNote?`<p><b>Pastor's note:</b> ${esc(r.decisionNote)}</p>`:''}<p class="hint">${r.status==='approved_pending_scheduling'?'Await scheduling confirmation; the room and Teams details are not yet booked.':''}</p></article>`).join(''):'<p class="muted">No meeting requests submitted yet.</p>';}catch(e){msg('my-status',e.message,true);}}
+function statusText(s){return ({submitted:'Awaiting pastor review',approved_pending_scheduling:'Pastor approved — scheduling not yet confirmed',declined:'Declined',changes_requested:'Changes requested',cancelled:'Cancelled',scheduled:'Scheduled'})[s]||s;}
+function cancelPanel(r){
+  const c=r.cancellation;
+  const info=c?`<p>Cancellation reason · ${esc(c.reason)}</p>${c.note?'<p>Pastor’s response · '+esc(c.note)+'</p>':''}`:'';
+  if(!r.canCancel)return info;
+  return info+`<details><summary style="cursor:pointer;color:var(--gold);font-weight:700">Request cancellation</summary>
+    <p class="hint">Your booking stays active until the pastor approves cancellation. For a new date, submit a new meeting request when you’re ready.</p>
+    <form data-id="${esc(r.id)}" data-version="${esc(c?.id||'')}">
+    <label class="field">Reason for cancellation<textarea required name="reason" rows="3" minlength="3" maxlength="700"></textarea></label>
+    <button type="submit">Send cancellation request</button><div role="status"></div></form></details>`;
+}
+$('my-requests').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const f=e.target,b=f.querySelector('button'),status=f.querySelector('[role=status]');
+  if(b.disabled)return;
+  b.disabled=true;status.textContent='Sending…';
+  try{
+    await api('bethelMeetingCancel',{action:'request',id:f.dataset.id,version:f.dataset.version,reason:f.elements.reason.value.trim()});
+    await loadRequests();
+  }catch(error){status.textContent=error.message;b.disabled=false;}
+});
+async function loadRequests(){msg('my-status','Loading requests…');const account=auth.currentUser;try{const d=await api('bethelMeetingMyRequests');if(auth.currentUser!==account)return;const rows=d.requests||[];msg('my-status',`${rows.length} request(s)`);$('my-requests').innerHTML=rows.length?rows.map(r=>`<article class="request"><strong>${esc(r.title)}</strong><span class="pill"> · ${esc(r.cancellation?.label||statusText(r.status))}</span><p>${esc(r.reference)} · ${esc(r.ministry)} · ${esc(r.date)} ${esc(r.start)}–${esc(r.end)}</p>${r.decisionNote?`<p><b>Pastor's note:</b> ${esc(r.decisionNote)}</p>`:''}<p class="hint">${r.status==='approved_pending_scheduling'?'Await scheduling confirmation; the room and Teams details are not yet booked.':''}</p>${cancelPanel(r)}</article>`).join(''):'<p class="muted">No meeting requests submitted yet.</p>';}catch(e){msg('my-status',e.message,true);}}
 $('format').onchange=()=>{const virtual=$('format').value==='virtual';$('room-field').classList.toggle('hidden',virtual);$('room').required=!virtual;if(virtual)$('room').value='';};
 $('meeting-form').addEventListener('submit',async e=>{e.preventDefault();$('submit-btn').disabled=true;msg('submit-msg','Submitting…');try{const raw=Object.fromEntries(new FormData(e.currentTarget));raw.attendance=Number(raw.attendance);if(raw.format==='virtual')raw.room='';const result=await api('bethelMeetingSubmit',raw);msg('submit-msg',`Request ${result.reference} submitted. ${result.noticeQueued?'The pastor notification was queued.':'The notification could not be queued. Please contact the church office with the reference number.'}`);$('meeting-form').reset();$('format').onchange();await loadRequests();}catch(err){msg('submit-msg',err.message,true);}finally{$('submit-btn').disabled=false;}});
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();$('login-btn').disabled=true;try{await signInWithEmailAndPassword(auth,$('login-email').value.trim(),$('login-password').value);msg('login-msg','Signed in.');}catch(err){msg('login-msg',err.message,true);}finally{$('login-btn').disabled=false;}});
 $('logout').onclick=()=>signOut(auth);$('refresh').onclick=loadRequests;
-onAuthStateChanged(auth,user=>{$('loading').classList.add('hidden');$('login-panel').classList.toggle('hidden',!!user);$('member-panel').classList.toggle('hidden',!user);if(user){$('member-identity').textContent=`Signed in as ${user.email}`;loadRequests();}});
+onAuthStateChanged(auth,user=>{$('my-requests').replaceChildren();$('loading').classList.add('hidden');$('login-panel').classList.toggle('hidden',!!user);$('member-panel').classList.toggle('hidden',!user);if(user){$('member-identity').textContent=`Signed in as ${user.email}`;loadRequests();}});
 </script></body></html>

@@ -2437,7 +2437,7 @@ body[data-theme="dark"] .analytics-table td{
         <button type="button" class="btn btn-outline" onclick="loadPastorMeetingApprovals()">Refresh Requests</button>
       </div>
       <div id="meeting-approvals-msg" class="status-msg" role="status"></div>
-      <div id="meeting-approvals-list" class="scheduled-list"><p class="empty-note">Open Meeting Approvals to load requests.</p></div>
+      <h3 id="bethel-series-heading">Recurring meetings</h3><div id="bethel-series-list" aria-live="polite"></div><h3>One-time meetings</h3><div id="meeting-approvals-list" class="scheduled-list"><p class="empty-note">Open Meeting Approvals to load requests.</p></div>
     </div>
   </div>
 
@@ -2699,6 +2699,7 @@ body[data-theme="dark"] .analytics-table td{
   window.logout=logout;
 
   onAuthStateChanged(auth, async user=>{
+    document.getElementById('bethel-series-list')?.replaceChildren();
     if(!user) {
       document.getElementById('login-screen').style.display='flex';
       document.getElementById('admin-screen').style.display='none';
@@ -2864,8 +2865,103 @@ body[data-theme="dark"] .analytics-table td{
     const el=document.getElementById('meeting-approvals-msg');
     if(el){el.textContent=message;el.className='status-msg '+type;}
   }
+  function setupSeriesList(adminMode,requestSeries){
+  const list=document.getElementById('bethel-series-list');
+  const heading=document.getElementById('bethel-series-heading');
+  let serial=0;
+  const states={submitted:'Awaiting pastor review',processing:'Processing in Outlook',denied:'Denied',complete:'Results'};
+  const names={requested:'Requested',checking:'Checking availability',ready:'Preparing',omit:'Skipping conflict',
+    waiting:'Awaiting Outlook confirmation',scheduled:'Confirmed',unavailable:'Unavailable – skipped',expired:'Passed before booking',
+    denied:'Denied',cancelled:'Cancelled',review:'Needs staff review',cancelling:'Cancelling'};
+  function add(parent,tag,text,className=''){
+    const el=document.createElement(tag);el.textContent=text;el.className=className;parent.append(el);return el;
+  }
+  function card(d,canDecide){
+    const el=add(list,'article','',adminMode?'scheduled-item':'request');
+    el.style.cssText='display:block;overflow-wrap:anywhere;padding:16px;border:1px solid #435260;border-radius:12px;margin:12px 0';
+    const pending=d.cancel?.state==='requested';
+    const dates=Object.entries(d.slots).sort(([a],[b])=>a.localeCompare(b));
+    const grouped={};
+    for(const [date,s] of dates)(grouped[s]??=[]).push(date);
+    add(el,'strong',d.title+' · '+(pending?'Cancellation requested':states[d.state]));
+    add(el,'p',d.reference+' · '+d.ministry+' · '+d.start+'–'+d.end+' ET · '+(d.room||'Online')+' · '+d.format);
+    if(adminMode){
+      add(el,'p',d.requesterName+' ('+d.requesterEmail+') · '+d.attendance+' attending · '+d.visibility);
+      add(el,'p','Purpose: '+d.purpose);
+      if(d.notes)add(el,'p','Setup: '+d.notes);
+      if(d.calendarDescription)add(el,'p','Member description: '+d.calendarDescription);
+      if(d.mailIssue)add(el,'p','A notification needs follow-up. Check sent mail.');
+    }
+    if(d.note)add(el,'p','Pastor note: '+d.note);
+    if(d.cancel){
+      add(el,'p','Cancellation '+d.cancel.state+' · '+d.cancel.dates.join(', ')+' · '+d.cancel.reason);
+      if(d.cancel.note)add(el,'p','Pastor response: '+d.cancel.note);
+    }
+    const datesBox=add(el,'details','');
+    datesBox.open=d.state==='submitted'||!!grouped.review||!!grouped.unavailable;
+    add(datesBox,'summary',Object.entries(grouped).map(([s,x])=>names[s]+' ('+x.length+')').join(' · '));
+    for(const [s,x] of Object.entries(grouped))add(datesBox,'p',names[s]+': '+x.join(', '));
+    if(grouped.review)add(el,'p','Please contact Communications before making changes to dates marked for review.');
+    if(d.join&&/^https:\/\/teams\.microsoft\.com\//i.test(d.join)){
+      const a=add(el,'a','Join Teams · same link for all confirmed dates');
+      a.href=d.join;a.target='_blank';a.rel='noopener noreferrer';
+    }
+    const review=adminMode&&(d.state==='submitted'||(pending&&canDecide));
+    if(!review&&(adminMode||!d.cancellable.length))return;
+    const pane=add(el,'details','');pane.open=review;
+    add(pane,'summary',review?(pending?'Review cancellation':'Review series'):'Request cancellation');
+    const form=add(pane,'form','','field');
+    let select;
+    if(!review){
+      add(form,'p','Your booking stays active until the pastor approves. To change dates, submit a new request.');
+      const lab=add(form,'label','Which meetings? ');
+      select=add(lab,'select','');select.required=true;
+      select.add(new Option('Choose a date or all remaining',''));
+      for(const day of d.cancellable)select.add(new Option(day,day));
+      select.add(new Option('All remaining confirmed dates ('+d.cancellable.length+')','remaining'));
+    }
+    const note=add(add(form,'label',review?'Pastor note (required to deny)':'Reason for cancellation'),'textarea','');
+    note.style.cssText='width:100%;display:block;margin:8px 0';note.maxLength=700;note.required=!review;
+    const bar=add(form,'div','','buttons');
+    for(const a of review?['approve','deny']:['cancel']){
+      const title=a==='cancel'?'Send cancellation request':(a==='approve'?'Approve ':'Deny ')+(pending?'cancellation':'series');
+      const btn=add(bar,'button',title,'btn '+(a==='deny'?'btn-outline':'btn-primary'));
+      btn.type='submit';btn.value=a;btn.style.margin='6px 8px 6px 0';
+    }
+    const status=add(form,'div','');status.setAttribute('role','status');
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const action=e.submitter?.value;
+      if(!action)return;
+      if(action!=='approve'&&!note.value.trim()){status.textContent='Please enter a reason.';return;}
+      if(!confirm(e.submitter.textContent+' for '+d.reference+'?'))return;
+      const buttons=[...form.querySelectorAll('button')];
+      buttons.forEach(b=>b.disabled=true);status.textContent='Saving…';
+      try{
+        await requestSeries({action,id:d.id,version:d.version,target:select?.value,note:note.value.trim(),reason:note.value.trim()});
+        await load();
+      }catch(err){status.textContent=err.message;buttons.forEach(b=>b.disabled=false);}
+    };
+  }
+  async function load(){
+    const current=++serial,user=auth.currentUser;
+    list.textContent='Loading recurring meetings…';
+    try{
+      const result=await requestSeries({action:adminMode?'admin':'mine'});
+      if(current!==serial||user!==auth.currentUser)return;
+      list.replaceChildren();
+      const count=result.rows.filter(d=>d.state==='submitted'||d.cancel?.state==='requested').length;
+      heading.textContent=adminMode?'Recurring meetings · '+count+' awaiting review':'My recurring meetings';
+      if(!result.rows.length)list.textContent='No recurring requests.';
+      for(const d of result.rows)card(d,result.canDecide);
+    }catch(e){if(current===serial)list.textContent='Could not load recurring meetings. '+e.message;}
+  }
+  return load;
+}
+const loadBethelSeries=setupSeriesList(true,b=>secureAdminRequest(BETHEL_MEETING_ADMIN_URL.replace(/bethelMeetingPastor$/,'bethelSeries'),b));
   async function loadPastorMeetingApprovals(){
     if(!hasPermission('meetingApprovals')||pastorMeetingBusy)return;
+    void loadBethelSeries();
     const list=document.getElementById('meeting-approvals-list');
     if(!list)return;
     pastorMeetingBusy=true;

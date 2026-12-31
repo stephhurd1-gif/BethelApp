@@ -299,4 +299,5 @@ $('subscription-copy').onclick=async()=>{try{await navigator.clipboard.writeText
 onAuthStateChanged(auth,()=>{refreshStatus();});
 setInterval(async()=>{if(auth.currentUser && !$('calendar-panel').classList.contains('hidden')){try{const d=await api('memberStatus');if(d.status!=='approved'||!d.emailVerified)await refreshStatus();}catch(_){/* Access to new data is still checked on each API call. */}}},120000);
 </script>
+<script type="module" src="/portal-libraries.js"></script>
 </body></html>

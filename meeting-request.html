@@ -3,7 +3,101 @@
 <title>Request a Meeting | My Bethel</title>
 <style>
 :root{--bg:#090e15;--panel:#13202a;--gold:#f7bf5b;--border:#44525d;--muted:#b6c5d0}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at left top,#23112c,transparent 30rem),var(--bg);color:#f7f8fa;font:16px/1.55 system-ui,Arial,sans-serif}main{max-width:980px;margin:auto;padding:22px 16px 70px}a{color:var(--gold)}h1{font-size:clamp(1.65rem,4.6vw,2.5rem);margin:7px 0}h2{margin:0 0 8px;font-size:1.25rem}.top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}.brand{font-weight:900}.muted,.hint{color:var(--muted)}.hint{font-size:.86rem;margin:5px 0}.hero{padding:24px;border:1px solid var(--border);background:linear-gradient(125deg,#26132f,#10212a);border-radius:18px;margin:20px 0}.panel{background:var(--panel);border:1px solid var(--border);border-radius:15px;padding:22px;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.field{display:grid;gap:5px;margin:11px 0}.field label{font-size:.9rem;font-weight:700}.field input,.field textarea,.field select{font:inherit;min-width:0;width:100%;color:white;background:#0b141b;border:1px solid #72808b;padding:11px;border-radius:9px}.field textarea{min-height:85px;resize:vertical}.field input:focus-visible,.field textarea:focus-visible,.field select:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:11px 17px;font-weight:800;background:var(--gold);color:#1b1610}button:disabled{opacity:.55;cursor:wait}.secondary{background:#35404a;color:white}.buttons{display:flex;flex-wrap:wrap;gap:9px;margin-top:17px}.status{min-height:24px;margin-top:11px}.error{color:#ffcccc}.hidden{display:none!important}.request{border:1px solid #53636d;border-radius:12px;padding:16px;margin:12px 0;background:#1a2731}.request p{margin:6px 0;overflow-wrap:anywhere}.pill{font-size:.85rem;font-weight:800;color:var(--gold)}.notice{background:#202e36;border-left:4px solid var(--gold);padding:13px;border-radius:5px;margin:18px 0}.foot{color:var(--muted);font-size:.85rem;margin-top:28px}@media(max-width:670px){.grid{grid-template-columns:1fr}.panel,.hero{padding:17px}}
-</style></head><body><main>
+</style>
+<style>
+#meeting-tabs {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:14px 0;
+}
+
+#meeting-tabs a {
+  flex:1 1 150px;
+  padding:12px;
+  border-radius:12px;
+  background:#203040;
+  color:white;
+  text-align:center;
+  font-weight:700;
+  text-decoration:none;
+}
+
+#meeting-tabs a[aria-current="page"] {
+  background:#f7bf5b;
+  color:#17120d;
+}
+
+#meeting-tabs a:focus-visible {
+  outline:2px solid #f7bf5b;
+  outline-offset:3px;
+}
+</style>
+
+<script type="module">
+const panel = document.querySelector(
+  '#member-panel #meeting-form'
+)?.closest('section.panel');
+
+const heading = document.querySelector('.hero h1');
+const intro = document.querySelector('.hero p.muted');
+
+if (panel && heading && intro &&
+    !document.getElementById('meeting-tabs')) {
+
+  const original = [
+    document.title,
+    heading.textContent,
+    intro.textContent
+  ];
+
+  const back = document.querySelector(
+    'header a[href="members.html"]'
+  );
+
+  if (back) back.textContent = 'Members Portal';
+
+  const tabs = document.createElement('nav');
+  tabs.id = 'meeting-tabs';
+  tabs.setAttribute('aria-label','Meetings');
+
+  tabs.innerHTML = `
+    <a href="#new">Request a Meeting</a>
+    <a href="#requests">My Requests</a>`;
+
+  panel.before(tabs);
+
+  function update() {
+    const mine = location.hash === '#requests';
+
+    panel.classList.toggle('hidden',mine);
+
+    document.title = mine
+      ? 'My Requests | My Bethel'
+      : original[0];
+
+    heading.textContent = mine
+      ? 'My Requests'
+      : original[1];
+
+    intro.textContent = mine
+      ? 'Review recurring meetings and one-time requests.'
+      : original[2];
+
+    tabs.children[0].setAttribute(
+      'aria-current',mine ? 'false' : 'page'
+    );
+
+    tabs.children[1].setAttribute(
+      'aria-current',mine ? 'page' : 'false'
+    );
+  }
+
+  update();
+  window.addEventListener('hashchange',update);
+}
+</script>
+</head><body><main>
 <header class="top"><span class="brand">BETHEL <span style="color:var(--gold)">AME</span> LANCASTER · MEMBERS</span><nav><a href="members.html">Members Calendar</a> · <a href="/">My Bethel</a></nav></header>
 <section class="hero"><p style="color:var(--gold);margin:0;font-weight:800">PRIVATE MEMBER SERVICE</p><h1>Request a Church Meeting</h1><p class="muted">Submit a ministry meeting for pastoral review. An approved request is not a confirmed room reservation until scheduling is completed.</p></section>
 <section id="loading" class="panel" role="status">Checking your My Bethel account…</section>

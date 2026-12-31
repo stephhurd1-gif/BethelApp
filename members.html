@@ -174,14 +174,76 @@ async function loadCalendar(localSession){
 }
 function fmt(dt,opt){return new Intl.DateTimeFormat('en-US',opt).format(dt)}
 function dateLabel(e){return e.allDay?'All day':fmt(e.startDate,{hour:'numeric',minute:'2-digit'})}
-function matches(e){const query=$('search').value.trim().toLowerCase();if(query && ![e.title,e.description,e.location].join(' ').toLowerCase().includes(query))return false;return mode==='all'||mode==='month'||e.endDate>=new Date();}
+function matches(e){const query=$('search').value.trim().toLowerCase();if(query && ![e.title,e.description,e.location].join(' ').toLowerCase().includes(query))return false;return true;}
 function card(e){const pic=images.get(e.id),date=e.startDate;return `<article class="event"><div class="when"><div class="mon">${esc(fmt(date,{month:'short'}))}</div><div class="day">${date.getDate()}</div><div class="small">${esc(fmt(date,{weekday:'short'}))}</div></div><div class="info"><div class="fchip">${e.featured?'★ FEATURED · ':''}${e.recurring?'RECURRING EVENT':'MEMBER EVENT'}</div><h3>${esc(e.title)}</h3><p class="meta">${esc(dateLabel(e))} · ${esc(e.location||'Bethel AME Lancaster')}</p><button class="btn gold" data-event="${esc(e.id)}">Event details</button></div>${pic?`<img class="thumb" alt="Flyer for ${esc(e.title)}" src="${pic}">`:''}</article>`;}
-function render(){
-  const filtered=events.filter(matches).sort((a,b)=>a.startDate-b.startDate);
-  $('events-grid').innerHTML=filtered.length?filtered.slice(0,mode==='upcoming'?30:300).map(card).join(''):'<p>No events match this view.</p>';
-  $('event-count').textContent=`${filtered.length} event${filtered.length===1?'':'s'} found.`;
-  $('list-view').classList.toggle('hidden',mode==='month');$('month-view').classList.toggle('hidden',mode!=='month');
-  if(mode==='month')renderMonth();
+const eastern = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
+let jumpToCalendar = location.hash === '#calendar';
+
+function render() {
+  let filtered = events.filter(matches)
+    .sort((a,b) => a.startDate - b.startDate);
+
+  if (mode === 'upcoming') {
+    const now = new Date();
+    const today = eastern.format(now);
+
+    const cutoff = new Date(today + 'T00:00:00Z');
+    cutoff.setUTCDate(cutoff.getUTCDate() + 7);
+
+    const stop = cutoff.toISOString().slice(0,10);
+
+    filtered = filtered.filter(e => {
+      if (e.allDay) {
+        return e.start < stop && e.end > today;
+      }
+
+      return e.endDate > now &&
+        eastern.format(e.startDate) < stop;
+    });
+  }
+
+  const shown = mode === 'upcoming'
+    ? filtered
+    : filtered.slice(0,300);
+
+  $('events-grid').innerHTML = shown.length
+    ? shown.map(card).join('')
+    : '<p>No events match this view.</p>';
+
+  $('event-count').textContent =
+    filtered.length +
+    (filtered.length === 1 ? ' event' : ' events') +
+    (mode === 'upcoming'
+      ? ' in the next 7 days (ET).'
+      : ' found.');
+
+  $('list-view').classList.toggle(
+    'hidden', mode === 'month'
+  );
+
+  $('month-view').classList.toggle(
+    'hidden', mode !== 'month'
+  );
+
+  if (mode === 'month') renderMonth();
+
+  if (jumpToCalendar &&
+      !$('calendar-panel').classList.contains('hidden')) {
+
+    jumpToCalendar = false;
+
+    const target = $('calendar') ||
+      document.querySelector('.toolbar');
+
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:'start'});
+  }
 }
 function renderMonth(){const year=displayMonth.getFullYear(),month=displayMonth.getMonth();$('month-heading').textContent=fmt(displayMonth,{month:'long',year:'numeric'});const first=new Date(year,month,1).getDay();const count=new Date(year,month+1,0).getDate();let html=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=>`<div class="dow">${day}</div>`).join('');for(let n=0;n<42;n++){const day=n-first+1,date=new Date(year,month,day),same=day>0&&day<=count;const dayEvents=events.filter(e=>e.startDate.getFullYear()===date.getFullYear()&&e.startDate.getMonth()===date.getMonth()&&e.startDate.getDate()===date.getDate()&&matches(e));html+=`<div class="cell ${same?'':'faded'}"><div class="num">${date.getDate()}</div>${dayEvents.map(e=>`<button title="${esc(e.title)}" class="dayevent" data-event="${esc(e.id)}">${esc(e.title)}</button>`).join('')}</div>`;}$('month-days').innerHTML=html;}
 function linkify(raw){const pattern=/https?:\/\/[^\s<>"']+/g;let out='',last=0;for(const match of raw.matchAll(pattern)){out+=esc(raw.slice(last,match.index));const url=match[0];out+=`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`;last=match.index+url.length;}return out+esc(raw.slice(last));}

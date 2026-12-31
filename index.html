@@ -807,6 +807,93 @@
     .giving-status.failed { background:rgba(255,77,79,.12); color:#fc8181; }
 
   </style>
+<style>
+#bethel-app .account-btn-wrap {
+  display:flex;
+  gap:7px;
+  max-width:calc(100% - 86px);
+}
+
+#account-btn-label {
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+#bethel-app .members-top {
+  flex:none;
+  text-decoration:none;
+  color:var(--gold);
+  border-color:#967344;
+  background:#251e24;
+}
+
+#bethel-app .bottom-nav.with-members {
+  grid-template-columns:repeat(7,minmax(0,1fr));
+}
+
+#bethel-app a[href="/members.html"]:focus-visible {
+  outline:2px solid var(--gold);
+  outline-offset:2px;
+}
+
+@media(max-width:720px) {
+  #bethel-app .hero {
+    padding-top:72px;
+  }
+
+  #bethel-app .bottom-nav.with-members {
+    margin-inline:2px;
+    padding-inline:2px;
+    gap:0;
+    grid-template-columns:repeat(5,minmax(0,1fr))
+      minmax(0,1.32fr) minmax(0,1.22fr);
+  }
+
+  #bethel-app .bottom-nav .nav-item {
+    min-width:0;
+    padding-inline:0;
+    font-size:clamp(9px,2.65vw,10px);
+    overflow-wrap:anywhere;
+  }
+
+  #bethel-app .members-top {
+    width:42px;
+    padding:0;
+  }
+
+  .members-top .members-label {
+    display:none;
+  }
+}
+</style>
+
+<script type="module">
+const account = document.querySelector('#bethel-app #account-btn');
+const connect = document.querySelector('.bottom-nav [data-view="connect"]');
+
+if (account && connect && !document.querySelector('.members-top')) {
+  const link = document.createElement('a');
+
+  link.href = '/members.html';
+  link.title = 'Members Portal';
+  link.setAttribute('aria-label','Members Portal');
+  link.className = 'account-btn members-top';
+
+  link.innerHTML = `
+    <span class="account-btn-icon" aria-hidden="true">👥</span>
+    <span class="members-label">Members</span>`;
+
+  account.after(link);
+
+  const bottom = link.cloneNode(true);
+  bottom.className = 'nav-item';
+  bottom.firstElementChild.className = 'nav-icon';
+
+  connect.before(bottom);
+  connect.closest('.bottom-nav').classList.add('with-members');
+}
+</script>
 </head>
 <body>
   <!-- Welcome onboarding overlay -->
